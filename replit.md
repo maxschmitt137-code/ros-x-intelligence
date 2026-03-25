@@ -4,6 +4,10 @@
 
 pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
 
+## GitHub Repository
+
+The codebase is mirrored to GitHub at: https://github.com/maxschmitt137-code/ros-x (private)
+
 ## Stack
 
 - **Monorepo tool**: pnpm workspaces
