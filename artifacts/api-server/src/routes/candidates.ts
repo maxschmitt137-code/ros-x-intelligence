@@ -5,6 +5,7 @@ import {
   outcomesTable,
   candidateEventsTable,
   opportunitiesTable,
+  knowledgeEntriesTable,
 } from "@workspace/db/schema";
 import {
   CreateCandidateBody,
@@ -13,6 +14,7 @@ import {
   ListCandidatesQueryParams,
 } from "@workspace/api-zod";
 import { eq, desc, sql } from "drizzle-orm";
+import { extractKnowledgeFromText } from "./knowledge.js";
 import {
   predictPhase,
   computeDriftScore,
@@ -494,6 +496,46 @@ router.post("/:id/outcomes", async (req, res) => {
     await db.update(candidatesTable).set({ state: "SWITCHING", updatedAt: new Date() }).where(eq(candidatesTable.id, id));
     await logEvent(id, "state_changed", { fromStatus: candidate.state, toStatus: "SWITCHING" });
   }
+
+  // Auto-learning loop: generate a knowledge entry from this interaction pattern
+  setImmediate(async () => {
+    try {
+      const hookUsed = data.hookUsed ?? candidate.hookType ?? "unknown";
+      const channel = data.channel ?? candidate.bestChannel ?? "unknown";
+      const rawContent = [
+        `Outcome: ${data.outcomeType}`,
+        `Hook used: ${hookUsed}`,
+        `Channel: ${channel}`,
+        `Candidate type: ${candidate.candidateType}`,
+        `Candidate phase: ${candidate.state}`,
+        `Role: ${candidate.role ?? "not specified"}`,
+        `Switch reason: ${candidate.switchReason ?? "not specified"}`,
+        `Notes: ${data.notes ?? "none"}`,
+      ].join("\n");
+
+      const extracted = await extractKnowledgeFromText(
+        rawContent,
+        `auto_learned:outcome:${data.outcomeType}`,
+      );
+
+      await db.insert(knowledgeEntriesTable).values({
+        source: `auto_learned:outcome:${data.outcomeType}`,
+        category: "auto_learned",
+        rawContent,
+        summary: extracted.summary,
+        insights: {
+          ...extracted.insights,
+          outcomeType: data.outcomeType,
+          hookUsed,
+          channel,
+          candidateType: candidate.candidateType,
+          candidatePhase: candidate.state,
+        },
+      });
+    } catch (err) {
+      // Non-critical — do not fail the outcome request
+    }
+  });
 
   res.status(201).json({
     id: outcome!.id,

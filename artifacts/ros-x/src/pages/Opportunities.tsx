@@ -5,7 +5,7 @@ import { customFetch } from "@workspace/api-client-react";
 import {
   Zap, TrendingUp, Target, AlertCircle, Clock, Users, Building2,
   RotateCcw, ChevronDown, ChevronUp, ExternalLink, Filter,
-  MessageSquare, Phone, Flame, Star, Shield
+  MessageSquare, Phone, Flame, Star, Shield, Brain
 } from "lucide-react";
 import { clsx } from "clsx";
 import { formatDistanceToNow } from "date-fns";
@@ -543,6 +543,16 @@ export default function Opportunities() {
   const { data: reengagements = [], isLoading: reengageLoading } = useReengagementSuggestions();
   const { data: companies = [], isLoading: companiesLoading } = useCompanyTruths();
 
+  const { data: knowledgeInsights = [] } = useQuery<Array<{ id: number; category: string; summary: string; source: string }>>({
+    queryKey: ["knowledge-relevant-opps"],
+    queryFn: async () => {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/knowledge/relevant?limit=3`);
+      if (!res.ok) return [];
+      return res.json() as Promise<Array<{ id: number; category: string; summary: string; source: string }>>;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
   const actMutation = useMutation({
     mutationFn: async ({ id, action }: { id: number; action: string }) => {
       return customFetch(`/api/opportunities/${id}/act`, {
@@ -590,6 +600,23 @@ export default function Opportunities() {
             queryClient.invalidateQueries({ queryKey: ["opportunities"] });
           }} />
         </div>
+
+        {knowledgeInsights.length > 0 && (
+          <div className="glass-panel rounded-xl px-4 py-3 border border-border/20 animate-slide-up" style={{ animationDelay: "0.04s" }}>
+            <div className="flex items-center gap-2 mb-2">
+              <Brain className="w-3.5 h-3.5 text-purple-400" />
+              <span className="text-[10px] font-mono uppercase tracking-widest text-purple-400">Intelligence Insights</span>
+              <span className="text-[10px] text-muted-foreground ml-1">— from knowledge base, influencing this view</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {knowledgeInsights.map((k) => (
+                <div key={k.id} className="text-xs text-muted-foreground leading-snug border-l-2 pl-2" style={{ borderColor: "rgba(168,85,247,.4)" }}>
+                  {k.summary}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {allOpps.length > 0 && (
           <div className="grid grid-cols-3 gap-4 animate-slide-up" style={{ animationDelay: "0.08s" }}>

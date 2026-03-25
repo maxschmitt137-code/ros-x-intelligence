@@ -9,6 +9,7 @@ import roleTemplatesRouter from "./role-templates";
 import jobsRouter from "./jobs";
 import opportunitiesRouter from "./opportunities";
 import clustersRouter from "./clusters";
+import knowledgeRouter from "./knowledge";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use("/role-templates", roleTemplatesRouter);
 router.use("/jobs", jobsRouter);
 router.use(opportunitiesRouter);
 router.use("/clusters", clustersRouter);
+router.use("/knowledge", knowledgeRouter);
 
 export default router;

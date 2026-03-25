@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { candidatesTable, outcomesTable, opportunitiesTable, jobsTable, candidateJobMatchesTable } from "@workspace/db/schema";
+import { candidatesTable, outcomesTable, opportunitiesTable, jobsTable, candidateJobMatchesTable, knowledgeEntriesTable } from "@workspace/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
 
@@ -225,6 +225,31 @@ ${stackFitSection}
   const confidenceLevel: "high" | "medium" | "low" =
     evidenceCount >= 4 ? "high" : evidenceCount >= 2 ? "medium" : "low";
 
+  // Fetch relevant knowledge entries to enrich the prompt
+  const allKnowledge = await db
+    .select()
+    .from(knowledgeEntriesTable)
+    .orderBy(desc(knowledgeEntriesTable.createdAt))
+    .limit(50);
+
+  // Prioritize entries relevant to the selected hook or channel
+  const relevantEntries = allKnowledge.filter((k) => {
+    const insights = k.insights as Record<string, unknown>;
+    const hookTypes = insights?.hookTypes as string[] | undefined;
+    const channels = insights?.channels as string[] | undefined;
+    if (hookTypes?.includes(selectedHook)) return true;
+    if (channels?.includes(channel)) return true;
+    return k.category === "hook_pattern" || k.category === "channel_insight" || k.category === "auto_learned";
+  }).slice(0, 5);
+
+  const knowledgeSection = relevantEntries.length > 0
+    ? `\n## Intelligence Base Context (proven patterns — weave naturally, don't quote directly)\n${relevantEntries.map((k, i) => `${i + 1}. [${k.category}] ${k.summary}`).join("\n")}\n`
+    : "";
+
+  if (relevantEntries.length > 0) {
+    contextUsed.push("knowledge_base");
+  }
+
   const systemPrompt = `You are a senior technical recruiter writing hyper-personalised outreach for the European tech market.
 Your goal: get a reply. Not to immediately offer a job. Build curiosity and rapport first.
 
@@ -250,7 +275,7 @@ Switch reason / bio signal: ${c.switchReason ?? "No explicit signal"}
 Notes: ${c.notes ?? "None"}
 Qualification score: ${c.qualificationScore ?? "N/A"}/100
 Evidence count: ${evidenceCount} signals (${confidenceLevel} confidence)
-${c.positiveSignals && c.positiveSignals.length > 0 ? `Positive signals: ${c.positiveSignals.join(", ")}` : ""}${opportunitySection}${jobSection}
+${c.positiveSignals && c.positiveSignals.length > 0 ? `Positive signals: ${c.positiveSignals.join(", ")}` : ""}${opportunitySection}${jobSection}${knowledgeSection}
 ## Step 2 — Hook Selection
 Best outreach channel: ${channel}
 Selected hook type: ${HOOK_DISPLAY_LABELS[selectedHook] ?? selectedHook}

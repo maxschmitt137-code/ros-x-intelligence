@@ -93,6 +93,7 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with p
 - **Company Truth Layer**: Per-company behavioral intelligence (response speed, offer acceptance, dropoff risk, SHP/freelancer fit).
 - **Reanimation Engine**: Auto-generates reengagement suggestions for parked/no-reply candidates.
 - **Intel**: Aggregated stats including Top EV Opportunities, Company Truth Leaderboard, Reengagement stats.
+- **Knowledge Base v1**: Self-learning knowledge system. Upload text/notes → OpenAI extracts structured insights (hook patterns, candidate behaviors, market signals) → stored as `knowledge_entries` in DB. Auto-learning loop: every logged outcome auto-generates a knowledge entry. Knowledge entries are fed as context into the Outreach Generator. UI: `/knowledge` page with upload form, entry list with category badges, status indicator.
 
 ### API Routes
 - `GET/POST /api/candidates` — CRUD + scoring engine
@@ -103,6 +104,8 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with p
 - `GET /api/github-search/buckets` — list search buckets
 - `GET /api/intel/stats` — aggregated stats
 - `POST /api/outcomes` — log outreach outcome
+- `GET /api/knowledge` — list all knowledge entries
+- `POST /api/knowledge` — ingest text, extract structured insights via OpenAI, save as knowledge entry
 
 ### AI Integration
 - Uses Replit AI Integrations (OpenAI proxy) — no API key required
@@ -143,7 +146,7 @@ Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client insta
 
 - `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
 - `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/candidates.ts` — `candidatesTable`, `outcomesTable`, `roleTemplatesTable`, `candidateEventsTable` (decision memory layer)
+- `src/schema/candidates.ts` — `candidatesTable`, `outcomesTable`, `roleTemplatesTable`, `candidateEventsTable` (decision memory layer), `knowledgeEntriesTable` (knowledge base)
 - `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
 - Exports: `.` (pool, db, schema), `./schema` (schema only)
 
