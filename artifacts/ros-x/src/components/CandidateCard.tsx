@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert, PauseCircle, XCircle, ChevronDown, ChevronUp, GitBranch } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
@@ -102,9 +103,13 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
             <div className="flex justify-between md:justify-start items-start gap-4">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <h3 className="text-xl font-display font-bold text-white group-hover:text-primary transition-colors cursor-pointer">
+                  <Link
+                    href={`/candidates/${candidate.id}`}
+                    className="text-xl font-display font-bold text-white hover:text-primary transition-colors"
+                    onClick={e => e.stopPropagation()}
+                  >
                     {candidate.fullName || candidate.username}
-                  </h3>
+                  </Link>
                   <span className={clsx("px-2 py-0.5 rounded text-[10px] font-bold border", stateColors[candidate.state] || stateColors.STABLE)}>
                     {candidate.state}
                   </span>

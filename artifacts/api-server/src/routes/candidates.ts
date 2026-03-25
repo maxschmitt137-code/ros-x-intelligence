@@ -4,6 +4,7 @@ import {
   candidatesTable,
   outcomesTable,
   candidateEventsTable,
+  opportunitiesTable,
 } from "@workspace/db/schema";
 import {
   CreateCandidateBody,
@@ -425,6 +426,91 @@ router.post("/:id/outcomes", async (req, res) => {
     templateScoreDelta: outcome!.templateScoreDelta ?? null,
     createdAt: outcome!.createdAt.toISOString(),
   });
+});
+
+router.get("/:id/opportunities", async (req, res) => {
+  const id = parseInt(req.params.id ?? "");
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid ID" });
+    return;
+  }
+
+  const [candidate] = await db.select({ id: candidatesTable.id }).from(candidatesTable).where(eq(candidatesTable.id, id));
+  if (!candidate) {
+    res.status(404).json({ error: "Candidate not found" });
+    return;
+  }
+
+  const opportunities = await db
+    .select()
+    .from(opportunitiesTable)
+    .where(eq(opportunitiesTable.candidateId, id))
+    .orderBy(desc(opportunitiesTable.opportunityScore));
+
+  res.json(opportunities.map(o => ({
+    id: o.id,
+    candidateId: o.candidateId,
+    jobId: o.jobId ?? null,
+    company: o.company ?? null,
+    hookType: o.hookType ?? null,
+    channel: o.channel ?? null,
+    matchFitScore: o.matchFitScore,
+    timingReadinessScore: o.timingReadinessScore,
+    closeProbabilityScore: o.closeProbabilityScore,
+    companyQualityScore: o.companyQualityScore,
+    reachabilityScore: o.reachabilityScore,
+    strategicValueScore: o.strategicValueScore,
+    opportunityScore: o.opportunityScore,
+    estimatedFee: o.estimatedFee,
+    expectedValue: o.expectedValue,
+    confidenceLevel: o.confidenceLevel,
+    evidenceCount: o.evidenceCount,
+    missingSignals: o.missingSignals,
+    whyNow: o.whyNow,
+    counterEvidence: o.counterEvidence,
+    decisionSentence: o.decisionSentence ?? null,
+    recommendedAction: o.recommendedAction ?? null,
+    hookUsed: o.hookUsed ?? null,
+    channelUsed: o.channelUsed ?? null,
+    outcome: o.outcome ?? null,
+    actedAt: o.actedAt ? o.actedAt.toISOString() : null,
+    createdAt: o.createdAt.toISOString(),
+    updatedAt: o.updatedAt.toISOString(),
+  })));
+});
+
+router.get("/:id/outcomes", async (req, res) => {
+  const id = parseInt(req.params.id ?? "");
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid ID" });
+    return;
+  }
+
+  const [candidate] = await db.select({ id: candidatesTable.id }).from(candidatesTable).where(eq(candidatesTable.id, id));
+  if (!candidate) {
+    res.status(404).json({ error: "Candidate not found" });
+    return;
+  }
+
+  const outcomes = await db
+    .select()
+    .from(outcomesTable)
+    .where(eq(outcomesTable.candidateId, id))
+    .orderBy(desc(outcomesTable.createdAt));
+
+  res.json(outcomes.map(o => ({
+    id: o.id,
+    candidateId: o.candidateId,
+    outcomeType: o.outcomeType,
+    channel: o.channel ?? null,
+    hookUsed: o.hookUsed ?? null,
+    notes: o.notes ?? null,
+    querySource: o.querySource ?? null,
+    roleTemplateId: o.roleTemplateId ?? null,
+    decisionSource: o.decisionSource ?? null,
+    templateScoreDelta: o.templateScoreDelta ?? null,
+    createdAt: o.createdAt.toISOString(),
+  })));
 });
 
 router.get("/:id/timeline", async (req, res) => {

@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { ArrowLeft, Loader2, AlertCircle, Trophy, Zap, Target } from "lucide-react";
 import { clsx } from "clsx";
 import type { Job, MatchResult } from "@/pages/Jobs";
@@ -56,7 +57,9 @@ function MatchCard({ result, rank }: { result: MatchResult; rank: number }) {
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-display font-semibold text-white">{result.candidateName}</span>
+            <Link href={`/candidates/${result.candidateId}`} className="font-display font-semibold text-white hover:text-primary transition-colors">
+              {result.candidateName}
+            </Link>
             {result.state && (
               <span className={clsx("text-[10px] font-mono font-bold", STATE_COLORS[result.state] ?? "text-muted-foreground")}>
                 {result.state}

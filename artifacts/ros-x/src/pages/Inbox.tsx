@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { Layout } from "@/components/Layout";
 import {
   useListCandidates,
@@ -84,14 +85,12 @@ function InboxCard({ candidate, onAction }: { candidate: Candidate; onAction: (i
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap mb-1">
-              <a
-                href={candidate.profileUrl ?? `https://github.com/${candidate.username}`}
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href={`/candidates/${candidate.id}`}
                 className="font-semibold text-white hover:text-primary transition-colors truncate"
               >
                 {candidate.fullName ?? candidate.username}
-              </a>
+              </Link>
               <span className="text-xs text-muted-foreground font-mono">@{candidate.username}</span>
               <ConfidenceBadge level={candidate.confidenceLevel} />
               {hasRedFlags && (

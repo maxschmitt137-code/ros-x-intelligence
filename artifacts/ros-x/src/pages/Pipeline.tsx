@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { Layout } from "@/components/Layout";
 import { useListCandidates, useUpdateCandidateStatus, type Candidate } from "@workspace/api-client-react";
 import { ReasonPicker } from "@/components/ReasonPicker";
@@ -83,9 +84,12 @@ export default function Pipeline() {
                       style={{ animationDelay: `${idx * 0.05}s` }}
                     >
                       <div className="flex justify-between items-start mb-2">
-                        <h4 className="font-bold text-sm text-white truncate pr-2">
+                        <Link
+                          href={`/candidates/${candidate.id}`}
+                          className="font-bold text-sm text-white hover:text-primary transition-colors truncate pr-2"
+                        >
                           {candidate.fullName || candidate.username}
-                        </h4>
+                        </Link>
                         <div className="shrink-0 flex items-center gap-1 text-primary text-xs font-mono bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">
                           <Zap className="w-3 h-3" />
                           {candidate.placementEnergy}
