@@ -56,10 +56,20 @@ interface GHResult {
   contactability: number;
   outreachPriority: number;
   placementEnergy: number;
+  qualificationScore?: number;
   hookType: string;
   bestChannel: string;
   switchReason: string;
   alreadyImported: boolean;
+  roleTemplateId?: number | null;
+  roleTemplateName?: string | null;
+  templateScoreDelta?: number;
+  templateScoreBreakdown?: {
+    baseQualification: number;
+    templateDelta: number;
+    finalQualification: number;
+    reasons: string[];
+  };
 }
 
 const BUCKETS_STATIC: SearchBucket[] = [
@@ -354,13 +364,40 @@ function GitHubSearchSection({ onImported }: { onImported: () => void }) {
                       </div>
                       {r.location && <div className="text-xs text-muted-foreground mb-1">📍 {r.location}</div>}
                       {r.bio && <div className="text-xs text-muted-foreground/80 italic mb-2 line-clamp-1">"{r.bio}"</div>}
-                      <div className="flex items-center gap-4 text-xs font-mono text-muted-foreground">
+                      <div className="flex items-center gap-4 text-xs font-mono text-muted-foreground flex-wrap">
                         <span>PE <span className="text-white">{r.placementEnergy}</span></span>
                         <span>α <span className="text-white">{(r.alphaScore * 100).toFixed(0)}%</span></span>
                         <span>↕ <span className="text-white">{(r.switchProbability * 100).toFixed(0)}%</span></span>
                         <span>📬 <span className="text-white">{(r.contactability * 100).toFixed(0)}%</span></span>
+                        {r.qualificationScore != null && (
+                          <span>
+                            Qual <span className="text-white">{r.qualificationScore}</span>
+                            {r.templateScoreDelta != null && r.templateScoreDelta !== 0 && (
+                              <span className={clsx("ml-1 text-[10px]", r.templateScoreDelta > 0 ? "text-green-400" : "text-red-400")}>
+                                ({r.templateScoreDelta > 0 ? "+" : ""}{r.templateScoreDelta} tpl)
+                              </span>
+                            )}
+                          </span>
+                        )}
                         <span className="text-muted-foreground/60">{r.publicRepos} repos · {r.followers} followers</span>
                       </div>
+                      {/* Template score breakdown reasons */}
+                      {r.templateScoreBreakdown && r.templateScoreDelta != null && r.templateScoreDelta !== 0 && (
+                        <div className="mt-1.5 flex items-center gap-2 text-[10px] font-mono">
+                          <span className="text-muted-foreground">Base: {r.templateScoreBreakdown.baseQualification}</span>
+                          <span className="text-muted-foreground">→</span>
+                          <span className={clsx(r.templateScoreDelta > 0 ? "text-green-400" : "text-red-400")}>
+                            {r.templateScoreDelta > 0 ? "+" : ""}{r.templateScoreDelta} tpl
+                          </span>
+                          <span className="text-muted-foreground">→</span>
+                          <span className="text-white">Final: {r.templateScoreBreakdown.finalQualification}</span>
+                          {r.templateScoreBreakdown.reasons.length > 0 && (
+                            <span className="text-muted-foreground/60 ml-1 truncate max-w-[180px]" title={r.templateScoreBreakdown.reasons.join("; ")}>
+                              {r.templateScoreBreakdown.reasons[0]}{r.templateScoreBreakdown.reasons.length > 1 ? ` +${r.templateScoreBreakdown.reasons.length - 1}` : ""}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {r.switchReason && r.switchReason !== "No explicit signal" && (
                         <div className="text-xs text-yellow-400/80 mt-1">⚡ {r.switchReason}</div>
                       )}

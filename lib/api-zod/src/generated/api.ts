@@ -116,6 +116,10 @@ export const ListCandidatesResponseItem = zod.object({
     .describe(
       "Net qualification score change applied by role template scoring adjustments",
     ),
+  templateScoreReasons: zod
+    .array(zod.string())
+    .nullish()
+    .describe("Per-signal reasons for template score adjustments"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -248,6 +252,10 @@ export const GetCandidateResponse = zod.object({
     .describe(
       "Net qualification score change applied by role template scoring adjustments",
     ),
+  templateScoreReasons: zod
+    .array(zod.string())
+    .nullish()
+    .describe("Per-signal reasons for template score adjustments"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -360,6 +368,10 @@ export const UpdateCandidateResponse = zod.object({
     .describe(
       "Net qualification score change applied by role template scoring adjustments",
     ),
+  templateScoreReasons: zod
+    .array(zod.string())
+    .nullish()
+    .describe("Per-signal reasons for template score adjustments"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -472,6 +484,10 @@ export const UpdateCandidateStatusResponse = zod.object({
     .describe(
       "Net qualification score change applied by role template scoring adjustments",
     ),
+  templateScoreReasons: zod
+    .array(zod.string())
+    .nullish()
+    .describe("Per-signal reasons for template score adjustments"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -511,6 +527,10 @@ export const LogOutcomeBody = zod.object({
     .number()
     .nullish()
     .describe("The role template used during this outreach"),
+  decisionSource: zod
+    .enum(["system_default", "template_override", "operator_override"])
+    .nullish()
+    .describe("Operator override for how the hook/channel decision was made. Inferred automatically if not provided."),
 });
 
 /**

@@ -873,9 +873,11 @@ router.post("/import", async (req, res) => {
 
   // Apply template-aware scoring adjustments (mustHaveStack boosts, niceToHaveStack boosts, location priority)
   let templateScoreDeltaValue: number | null = null;
+  let templateScoreReasonsValue: string[] | null = null;
   if (importRoleTemplate) {
     const adjusted = applyTemplateScoreAdjustments(scores, user, repos, importRoleTemplate);
     templateScoreDeltaValue = adjusted.templateScoreDelta;
+    templateScoreReasonsValue = adjusted.templateScoreBreakdown.reasons;
     scores = adjusted;
   }
 
@@ -919,6 +921,7 @@ router.post("/import", async (req, res) => {
     importedFromQuery: sourceQuery ?? null,
     importedWithRoleTemplateId: importRoleTemplateId ?? null,
     templateScoreDelta: templateScoreDeltaValue,
+    templateScoreReasons: templateScoreReasonsValue,
     hookType: finalHookType,
     bestChannel: finalBestChannel,
     switchReason: scores.switchReason,

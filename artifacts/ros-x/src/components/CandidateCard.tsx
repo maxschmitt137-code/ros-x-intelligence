@@ -1,4 +1,5 @@
-import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert } from "lucide-react";
+import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert, ChevronDown, ChevronUp } from "lucide-react";
+import { useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
 import type { Candidate } from "@workspace/api-client-react";
@@ -13,6 +14,7 @@ type Props = {
 };
 
 export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, index, templateName }: Props) {
+  const [showScoreBreakdown, setShowScoreBreakdown] = useState(false);
   let priorityLabel = "PARK 90 DAYS";
   let priorityColor = "text-destructive border-destructive/30 bg-destructive/10 shadow-[0_0_10px_rgba(239,68,68,0.2)]";
   
@@ -120,7 +122,14 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
             {candidate.qualificationScore != null ? (
               candidate.templateScoreDelta != null && candidate.templateScoreDelta !== 0 ? (
                 <div className="flex flex-col items-end gap-0.5 text-xs">
-                  <span className="text-muted-foreground flex items-center gap-1"><BrainCircuit className="w-3 h-3"/> Qual</span>
+                  <button
+                    onClick={() => setShowScoreBreakdown((v) => !v)}
+                    className="flex items-center gap-1 text-muted-foreground hover:text-white transition-colors"
+                  >
+                    <BrainCircuit className="w-3 h-3"/>
+                    Qual
+                    {showScoreBreakdown ? <ChevronUp className="w-2.5 h-2.5" /> : <ChevronDown className="w-2.5 h-2.5" />}
+                  </button>
                   <span className="font-mono text-white font-bold">{candidate.qualificationScore}</span>
                   <span className={clsx(
                     "text-[10px] font-mono",
@@ -157,6 +166,39 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
           </div>
         </div>
       </div>
+
+      {/* Score Breakdown Panel */}
+      {showScoreBreakdown && candidate.templateScoreDelta != null && candidate.templateScoreDelta !== 0 && (
+        <div className="mt-3 p-3 rounded-xl bg-card/50 border border-border/40">
+          <div className="flex items-center gap-3 text-xs font-mono mb-2">
+            <span className="text-muted-foreground">Base</span>
+            <span className="text-white font-bold">
+              {Math.round((candidate.qualificationScore ?? 0) - candidate.templateScoreDelta)}
+            </span>
+            <span className="text-muted-foreground">→</span>
+            <span className={clsx("font-bold", candidate.templateScoreDelta > 0 ? "text-success" : "text-destructive")}>
+              {candidate.templateScoreDelta > 0 ? "+" : ""}{candidate.templateScoreDelta} tpl
+            </span>
+            <span className="text-muted-foreground">→</span>
+            <span className="text-white font-bold">Final: {candidate.qualificationScore}</span>
+          </div>
+          {candidate.templateScoreReasons && candidate.templateScoreReasons.length > 0 && (
+            <div className="space-y-1">
+              {candidate.templateScoreReasons.slice(0, 5).map((reason, i) => (
+                <div key={i} className="text-[10px] text-muted-foreground flex items-center gap-1.5">
+                  <span className={clsx(
+                    "w-1 h-1 rounded-full shrink-0",
+                    reason.startsWith("must-have match") ? "bg-success" :
+                    reason.startsWith("must-have missing") ? "bg-destructive" :
+                    reason.startsWith("nice-to-have") ? "bg-primary" : "bg-warning"
+                  )} />
+                  {reason}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {candidate.redFlags && candidate.redFlags.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">

@@ -484,6 +484,12 @@ components:
           type: integer
           nullable: true
           description: Net qualification score change applied by role template scoring adjustments
+        templateScoreReasons:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: Per-signal reasons for template score adjustments (must-have match/miss, nice-to-have, location)
         createdAt:
           type: string
           format: date-time
@@ -626,6 +632,11 @@ components:
           type: integer
           nullable: true
           description: The role template used during this outreach
+        decisionSource:
+          type: string
+          enum: [system_default, template_override, operator_override]
+          nullable: true
+          description: Operator override for how the hook/channel decision was made. Inferred automatically if not provided.
       required:
         - outcomeType
 

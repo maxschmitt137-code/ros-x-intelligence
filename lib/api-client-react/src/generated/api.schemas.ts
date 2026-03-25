@@ -120,6 +120,8 @@ export interface Candidate {
   importedWithRoleTemplateId?: number | null;
   /** Net qualification score change applied by role template scoring adjustments */
   templateScoreDelta?: number | null;
+  /** Per-signal reasons for template score adjustments */
+  templateScoreReasons?: string[] | null;
   createdAt: string;
   updatedAt: string;
   lastOutcomeType?: string | null;
@@ -230,6 +232,8 @@ export interface LogOutcomeInput {
   querySource?: string | null;
   /** The role template used during this outreach */
   roleTemplateId?: number | null;
+  /** Operator override for how the hook/channel decision was made. Inferred automatically if not provided. */
+  decisionSource?: "system_default" | "template_override" | "operator_override" | null;
 }
 
 export type OutcomeOutcomeType =

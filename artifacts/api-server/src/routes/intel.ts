@@ -339,6 +339,50 @@ router.get("/stats", async (_req, res) => {
     );
   }
 
+  // Fallback insights when no template data yet — always ensure at least 2 insights
+  if (autoInsights.length < 2) {
+    const totalContacted = outcomes.filter((o) => CONTACTED_TYPES.has(o.outcomeType)).length;
+    const totalReplied = outcomes.filter((o) => REPLIED_TYPES.has(o.outcomeType)).length;
+    const totalBooked = outcomes.filter((o) => CALL_BOOKED_TYPES.has(o.outcomeType)).length;
+
+    if (totalContacted >= 3 && autoInsights.length === 0) {
+      const replyRate = totalContacted > 0 ? Math.round((totalReplied / totalContacted) * 100) : 0;
+      autoInsights.push(
+        `Overall reply rate is ${replyRate}% across ${totalContacted} contacted candidates — log more outcomes with hook/channel tags to unlock template-level breakdown.`
+      );
+    }
+
+    if (autoInsights.length < 2) {
+      const promoted = candidates.filter((c) => c.feedStatus === "active").length;
+      const staged = candidates.filter((c) => c.feedStatus === "staged").length;
+      if (staged > 0) {
+        autoInsights.push(
+          `${staged} candidates are staged awaiting review. ${promoted} are active in the pipeline — select a Role Template when importing to unlock template scoring and attribution.`
+        );
+      } else if (totalCandidates > 0) {
+        autoInsights.push(
+          `${totalCandidates} candidates tracked. Use the Scout page with a Role Template selected to enable template scoring, per-signal breakdowns, and this learning loop.`
+        );
+      } else {
+        autoInsights.push(
+          "No candidates imported yet. Use the Scout page with a Role Template to discover talent and activate the learning loop."
+        );
+      }
+    }
+
+    if (autoInsights.length < 2) {
+      if (totalBooked > 0) {
+        autoInsights.push(
+          `${totalBooked} call(s) booked so far. Attach a Role Template to each outreach to track which templates drive the highest booking rates.`
+        );
+      } else {
+        autoInsights.push(
+          "No calls booked yet. Log outcomes with hook and channel data to surface which combinations perform best."
+        );
+      }
+    }
+  }
+
   // Limit to 4 most relevant insights
   const finalInsights = autoInsights.slice(0, 4);
 

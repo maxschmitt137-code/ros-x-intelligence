@@ -1,7 +1,10 @@
-import { X, CheckCircle, Calendar, XCircle, Clock, MessageSquare, Briefcase, Frown, Ban, Reply, Phone, ThumbsDown } from "lucide-react";
+import { useState } from "react";
+import { X, CheckCircle, Calendar, XCircle, Clock, MessageSquare, Briefcase, Frown, Ban, Reply, Phone, ThumbsDown, ChevronDown, ChevronUp, Settings2 } from "lucide-react";
 import { useLogOutcome, LogOutcomeInputOutcomeType } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
+
+type DecisionSource = "system_default" | "template_override" | "operator_override";
 
 type OutcomeModalProps = {
   candidateId: number;
@@ -28,13 +31,32 @@ const OUTCOMES = [
   { type: "process_too_slow", label: "Process Too Slow", icon: Clock, color: "text-destructive", bg: "bg-destructive/10 border-destructive/20 hover:bg-destructive/20", group: "failure" },
 ] as const;
 
+const DECISION_SOURCE_OPTIONS: { value: DecisionSource; label: string; description: string }[] = [
+  { value: "system_default", label: "System Default", description: "Hook/channel chosen by scoring algorithm" },
+  { value: "template_override", label: "Template Override", description: "Hook/channel driven by role template" },
+  { value: "operator_override", label: "Operator Override", description: "You manually chose the hook/channel" },
+];
+
 export function OutcomeModal({ candidateId, candidateName, querySource, roleTemplateId, hookUsed, channel, onClose }: OutcomeModalProps) {
   const queryClient = useQueryClient();
   const logMutation = useLogOutcome();
+  const [showDecisionOverride, setShowDecisionOverride] = useState(false);
+  const inferredDecisionSource: DecisionSource = roleTemplateId ? "template_override" : "system_default";
+  const [decisionSource, setDecisionSource] = useState<DecisionSource>(inferredDecisionSource);
 
   const handleLog = (type: LogOutcomeInputOutcomeType) => {
     logMutation.mutate(
-      { id: candidateId, data: { outcomeType: type, querySource: querySource ?? null, roleTemplateId: roleTemplateId ?? null, hookUsed: hookUsed ?? null, channel: channel ?? null } },
+      {
+        id: candidateId,
+        data: {
+          outcomeType: type,
+          querySource: querySource ?? null,
+          roleTemplateId: roleTemplateId ?? null,
+          hookUsed: hookUsed ?? null,
+          channel: channel ?? null,
+          decisionSource,
+        }
+      },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: ["/api/candidates"] });
@@ -95,6 +117,51 @@ export function OutcomeModal({ candidateId, candidateName, querySource, roleTemp
           <OutcomeGroup outcomes={positiveOutcomes} label="Positive Signal" />
           <OutcomeGroup outcomes={neutralOutcomes} label="Neutral / No Action" />
           <OutcomeGroup outcomes={failureOutcomes} label="Failure Pattern" />
+
+          {/* Decision Source Override */}
+          <div className="mt-2 pt-3 border-t border-border/30">
+            <button
+              onClick={() => setShowDecisionOverride((v) => !v)}
+              className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-muted-foreground hover:text-white transition-colors"
+            >
+              <Settings2 className="w-3 h-3" />
+              Decision Source Override
+              <span className={clsx(
+                "ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold",
+                decisionSource === "system_default" ? "bg-secondary text-muted-foreground" :
+                decisionSource === "template_override" ? "bg-primary/10 text-primary border border-primary/20" :
+                "bg-warning/10 text-warning border border-warning/20"
+              )}>
+                {decisionSource.replace("_", " ")}
+              </span>
+              {showDecisionOverride ? <ChevronUp className="w-3 h-3 ml-auto" /> : <ChevronDown className="w-3 h-3 ml-auto" />}
+            </button>
+            {showDecisionOverride && (
+              <div className="mt-3 grid grid-cols-1 gap-2">
+                {DECISION_SOURCE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setDecisionSource(opt.value)}
+                    className={clsx(
+                      "flex items-start gap-3 p-3 rounded-xl border text-left transition-all",
+                      decisionSource === opt.value
+                        ? "border-primary/40 bg-primary/10"
+                        : "border-border/30 bg-secondary/10 hover:border-border/60"
+                    )}
+                  >
+                    <div className={clsx(
+                      "w-2 h-2 rounded-full mt-1 shrink-0",
+                      decisionSource === opt.value ? "bg-primary" : "bg-muted-foreground/30"
+                    )} />
+                    <div>
+                      <div className={clsx("text-xs font-medium", decisionSource === opt.value ? "text-primary" : "text-white")}>{opt.label}</div>
+                      <div className="text-[10px] text-muted-foreground mt-0.5">{opt.description}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

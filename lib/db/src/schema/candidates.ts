@@ -40,6 +40,12 @@ export const confidenceLevelEnum = pgEnum("confidence_level", [
   "high",
 ]);
 
+export const decisionSourceEnum = pgEnum("decision_source", [
+  "system_default",
+  "template_override",
+  "operator_override",
+]);
+
 export const feedStatusEnum = pgEnum("feed_status", [
   "staged",
   "active",
@@ -84,6 +90,7 @@ export const candidatesTable = pgTable("candidates", {
   importedFromQuery: text("imported_from_query"),
   importedWithRoleTemplateId: integer("imported_with_role_template_id"),
   templateScoreDelta: integer("template_score_delta"),
+  templateScoreReasons: text("template_score_reasons").array(),
 
   hookType: text("hook_type"),
   bestChannel: text("best_channel"),
@@ -120,7 +127,7 @@ export const outcomesTable = pgTable("outcomes", {
   notes: text("notes"),
   querySource: text("query_source"),
   roleTemplateId: integer("role_template_id").references(() => roleTemplatesTable.id, { onDelete: "set null" }),
-  decisionSource: text("decision_source"),
+  decisionSource: decisionSourceEnum("decision_source"),
   templateScoreDelta: integer("template_score_delta"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

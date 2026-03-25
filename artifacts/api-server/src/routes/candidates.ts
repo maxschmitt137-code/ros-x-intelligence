@@ -60,6 +60,7 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
     importedFromQuery: c.importedFromQuery ?? null,
     importedWithRoleTemplateId: c.importedWithRoleTemplateId ?? null,
     templateScoreDelta: c.templateScoreDelta ?? null,
+    templateScoreReasons: c.templateScoreReasons ?? null,
     hookType: c.hookType ?? null,
     bestChannel: c.bestChannel ?? null,
     switchReason: c.switchReason ?? null,
@@ -271,9 +272,10 @@ router.post("/:id/outcomes", async (req, res) => {
     return;
   }
 
-  const decisionSource = data.roleTemplateId
+  const inferredDecisionSource = data.roleTemplateId
     ? "template_override"
     : "system_default";
+  const decisionSource = (data.decisionSource as "system_default" | "template_override" | "operator_override" | null | undefined) ?? inferredDecisionSource;
 
   const [outcome] = await db.insert(outcomesTable).values({
     candidateId: id,
