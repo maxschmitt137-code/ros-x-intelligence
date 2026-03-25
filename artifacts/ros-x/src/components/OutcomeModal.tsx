@@ -1,5 +1,5 @@
 import { X, CheckCircle, Calendar, XCircle, Clock, MessageSquare, Briefcase, Frown, Ban, Reply, Phone, ThumbsDown } from "lucide-react";
-import { useLogOutcome } from "@workspace/api-client-react";
+import { useLogOutcome, LogOutcomeInputOutcomeType } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 
@@ -29,9 +29,9 @@ export function OutcomeModal({ candidateId, candidateName, querySource, onClose 
   const queryClient = useQueryClient();
   const logMutation = useLogOutcome();
 
-  const handleLog = (type: string) => {
+  const handleLog = (type: LogOutcomeInputOutcomeType) => {
     logMutation.mutate(
-      { id: candidateId, data: { outcomeType: type as any, querySource: querySource ?? null } },
+      { id: candidateId, data: { outcomeType: type, querySource: querySource ?? null } },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: ["/api/candidates"] });

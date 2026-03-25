@@ -275,8 +275,8 @@ router.post("/:id/outcomes", async (req, res) => {
     channel: data.channel ?? null,
     hookUsed: data.hookUsed ?? null,
     notes: data.notes ?? null,
-    querySource: (data as any).querySource ?? null,
-    roleTemplateId: (data as any).roleTemplateId ?? null,
+    querySource: data.querySource ?? null,
+    roleTemplateId: data.roleTemplateId ?? null,
   }).returning();
 
   if (data.outcomeType === "placed") {

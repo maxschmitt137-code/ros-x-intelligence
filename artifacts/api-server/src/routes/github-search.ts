@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { candidatesTable } from "@workspace/db/schema";
+import { candidatesTable, roleTemplatesTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
@@ -593,11 +593,12 @@ router.post("/run", async (req, res) => {
     return;
   }
 
-  const { bucket, queryIndex, customQuery, perPage = 8 } = req.body as {
+  const { bucket, queryIndex, customQuery, perPage = 8, roleTemplateId } = req.body as {
     bucket?: string;
     queryIndex?: number;
     customQuery?: string;
     perPage?: number;
+    roleTemplateId?: number;
   };
 
   let query = customQuery;
@@ -618,6 +619,16 @@ router.post("/run", async (req, res) => {
     res.status(400).json({ error: "No query provided" });
     return;
   }
+
+  // Fetch role template context if provided
+  let roleTemplate: typeof roleTemplatesTable.$inferSelect | null = null;
+  if (roleTemplateId) {
+    const [tpl] = await db.select().from(roleTemplatesTable).where(eq(roleTemplatesTable.id, roleTemplateId));
+    roleTemplate = tpl ?? null;
+  }
+
+  // Effective min qualification score: role template overrides default bucket logic
+  const effectiveMinQualScore = roleTemplate?.minQualificationScore ?? 45;
 
   try {
     let logins: string[] = [];
@@ -642,10 +653,31 @@ router.post("/run", async (req, res) => {
         continue;
       }
 
+      // Reject terms from role template
+      if (roleTemplate?.rejectTerms?.length) {
+        const bio = (user.bio ?? "").toLowerCase();
+        const company = (user.company ?? "").toLowerCase();
+        const rejected_term = roleTemplate.rejectTerms.find(
+          (term) => bio.includes(term.toLowerCase()) || company.includes(term.toLowerCase())
+        );
+        if (rejected_term) {
+          rejected.push({ username: login, reason: `Role template reject term: ${rejected_term}` });
+          continue;
+        }
+      }
+
       // Fetch real repos for enrichment
       const repos = await fetchUserRepos(login);
 
       const scores = scoreProfile(user, repos, bucket ?? "dach_senior_fit");
+
+      // Apply role template qualification filter
+      const qualScore = scores.qualificationScore ?? 0;
+      if (qualScore < effectiveMinQualScore) {
+        rejected.push({ username: login, reason: `Below role template min qual score (${qualScore} < ${effectiveMinQualScore})` });
+        continue;
+      }
+
       const outreachPriority = computeOutreachPriority(scores.alphaScore, scores.switchProbability, scores.contactability);
       const placementEnergy = computePlacementEnergy(scores.alphaScore, scores.switchProbability, scores.contactability, scores.state);
 
@@ -669,6 +701,8 @@ router.post("/run", async (req, res) => {
         outreachPriority,
         placementEnergy,
         alreadyImported: existing.length > 0,
+        roleTemplateId: roleTemplateId ?? null,
+        roleTemplateName: roleTemplate?.name ?? null,
       });
     }
 
@@ -680,6 +714,7 @@ router.post("/run", async (req, res) => {
       results,
       rejected,
       rejectedCount: rejected.length,
+      roleTemplate: roleTemplate ? { id: roleTemplate.id, name: roleTemplate.name } : null,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

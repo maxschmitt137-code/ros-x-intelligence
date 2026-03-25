@@ -1,8 +1,88 @@
 import { Layout } from "@/components/Layout";
-import { useGetStats } from "@workspace/api-client-react";
+import { useGetStats, type BucketScoreboardRow } from "@workspace/api-client-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
-import { Users, PhoneCall, ThermometerSun, Briefcase, Activity, AlertTriangle } from "lucide-react";
+import { Users, PhoneCall, ThermometerSun, Briefcase, Activity, AlertTriangle, BarChart3 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { clsx } from "clsx";
+
+function QueryFunnelScoreboard({ rows }: { rows: BucketScoreboardRow[] }) {
+  const hasData = rows.some((r) => r.totalFound > 0);
+  if (!hasData) return null;
+  const hasOutcomes = rows.some((r) => (r.contacted ?? 0) > 0);
+  return (
+    <div className="glass-panel p-6 rounded-2xl animate-slide-up" style={{ animationDelay: "0.15s" }}>
+      <div className="flex items-center gap-2 mb-4">
+        <BarChart3 className="w-5 h-5 text-primary" />
+        <h3 className="text-lg font-display font-semibold text-white">Query Conversion Funnel</h3>
+        <span className="text-xs text-muted-foreground">— full pipeline: found → qualified → promoted → contacted → replied → call booked</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="text-muted-foreground border-b border-border/30">
+              <th className="text-left py-2 pr-3 font-mono uppercase text-[10px]">Bucket</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Found</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Qual %</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Staged</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Promoted %</th>
+              {hasOutcomes && (
+                <>
+                  <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Contacted %</th>
+                  <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Replied %</th>
+                  <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Call Booked %</th>
+                </>
+              )}
+              <th className="text-right py-2 pl-2 font-mono uppercase text-[10px]">Rejected %</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.filter((r) => r.totalFound > 0).map((row) => (
+              <tr key={row.bucket} className="border-b border-border/20 hover:bg-secondary/20 transition-colors">
+                <td className="py-2 pr-3 text-white font-medium">{row.label}</td>
+                <td className="py-2 px-2 text-right font-mono text-muted-foreground">{row.totalFound}</td>
+                <td className="py-2 px-2 text-right font-mono">
+                  <span className={clsx((row.qualifiedRate ?? 0) > 0 ? "text-success" : "text-muted-foreground")}>
+                    {row.qualified}<span className="text-muted-foreground text-[10px] ml-1">({row.qualifiedRate ?? 0}%)</span>
+                  </span>
+                </td>
+                <td className="py-2 px-2 text-right font-mono text-warning">{row.staged}</td>
+                <td className="py-2 px-2 text-right font-mono">
+                  <span className={clsx((row.promotedRate ?? 0) > 0 ? "text-primary" : "text-muted-foreground")}>
+                    {row.promoted}<span className="text-muted-foreground text-[10px] ml-1">({row.promotedRate ?? 0}%)</span>
+                  </span>
+                </td>
+                {hasOutcomes && (
+                  <>
+                    <td className="py-2 px-2 text-right font-mono">
+                      <span className={clsx((row.contactedRate ?? 0) > 0 ? "text-primary" : "text-muted-foreground")}>
+                        {row.contacted ?? 0}<span className="text-muted-foreground text-[10px] ml-1">({row.contactedRate ?? 0}%)</span>
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right font-mono">
+                      <span className={clsx((row.repliedRate ?? 0) > 0 ? "text-success" : "text-muted-foreground")}>
+                        {row.replied ?? 0}<span className="text-muted-foreground text-[10px] ml-1">({row.repliedRate ?? 0}%)</span>
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right font-mono">
+                      <span className={clsx((row.callBookedRate ?? 0) > 0 ? "text-success" : "text-muted-foreground")}>
+                        {row.callBooked ?? 0}<span className="text-muted-foreground text-[10px] ml-1">({row.callBookedRate ?? 0}%)</span>
+                      </span>
+                    </td>
+                  </>
+                )}
+                <td className="py-2 pl-2 text-right font-mono">
+                  <span className={clsx((row.rejectedRate ?? 0) > 0 ? "text-destructive" : "text-muted-foreground")}>
+                    {row.rejected}<span className="text-muted-foreground text-[10px] ml-1">({row.rejectedRate ?? 0}%)</span>
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 export default function Intel() {
   const { data: stats, isLoading } = useGetStats();
@@ -115,6 +195,9 @@ export default function Intel() {
           </div>
 
         </div>
+
+        {/* Query Conversion Funnel */}
+        {stats.queryScoreboard && <QueryFunnelScoreboard rows={stats.queryScoreboard} />}
 
         {/* Activity Log */}
         <div className="glass-panel p-6 rounded-2xl animate-slide-up" style={{animationDelay: "0.2s"}}>

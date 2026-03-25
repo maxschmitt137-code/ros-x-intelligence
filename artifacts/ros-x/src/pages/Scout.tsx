@@ -1,11 +1,11 @@
 import { Layout } from "@/components/Layout";
-import { useCreateCandidate } from "@workspace/api-client-react";
+import { useCreateCandidate, useListRoleTemplates } from "@workspace/api-client-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Target, Save, AlertCircle, Search, Github, Download, Loader2, ChevronDown, ChevronRight, ExternalLink, CheckCircle2 } from "lucide-react";
+import { Target, Save, AlertCircle, Search, Github, Download, Loader2, ChevronDown, ChevronRight, ExternalLink, CheckCircle2, Briefcase } from "lucide-react";
 import { clsx } from "clsx";
 import { useState } from "react";
 
@@ -94,6 +94,8 @@ function GitHubSearchSection({ onImported }: { onImported: () => void }) {
   const [importing, setImporting] = useState<Set<string>>(new Set());
   const [imported, setImported] = useState<Set<string>>(new Set());
   const [lastQuery, setLastQuery] = useState("");
+  const [selectedRoleTemplateId, setSelectedRoleTemplateId] = useState<number | null>(null);
+  const { data: roleTemplates } = useListRoleTemplates();
 
   const QUERY_PREVIEWS: Record<string, string[]> = {
     underutilized_freelancers: [
@@ -150,7 +152,7 @@ function GitHubSearchSection({ onImported }: { onImported: () => void }) {
       const res = await fetch(`${import.meta.env.BASE_URL}api/github-search/run`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, perPage: 8 }),
+        body: JSON.stringify({ ...body, perPage: 8, ...(selectedRoleTemplateId ? { roleTemplateId: selectedRoleTemplateId } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Search failed");
@@ -264,6 +266,42 @@ function GitHubSearchSection({ onImported }: { onImported: () => void }) {
             </div>
           )}
         </div>
+
+        {/* Role Template context */}
+        {(roleTemplates ?? []).length > 0 && (
+          <div>
+            <label className="block text-xs font-mono font-medium text-muted-foreground mb-2 uppercase tracking-wider flex items-center gap-1.5">
+              <Briefcase className="w-3 h-3" /> Role Context <span className="text-[10px] text-muted-foreground/60 normal-case">(optional — filters by min qual score + reject terms)</span>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => setSelectedRoleTemplateId(null)}
+                className={clsx(
+                  "text-xs px-3 py-1.5 rounded-lg border transition-all",
+                  selectedRoleTemplateId === null
+                    ? "border-border bg-secondary text-white"
+                    : "border-border/30 bg-secondary/20 text-muted-foreground hover:border-border hover:text-white"
+                )}
+              >
+                No filter
+              </button>
+              {(roleTemplates ?? []).map(t => (
+                <button
+                  key={t.id}
+                  onClick={() => setSelectedRoleTemplateId(selectedRoleTemplateId === t.id ? null : t.id)}
+                  className={clsx(
+                    "text-xs px-3 py-1.5 rounded-lg border transition-all",
+                    selectedRoleTemplateId === t.id
+                      ? "border-primary/50 bg-primary/10 text-primary"
+                      : "border-border/30 bg-secondary/20 text-muted-foreground hover:border-border hover:text-white"
+                  )}
+                >
+                  {t.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Run button */}
         <button
