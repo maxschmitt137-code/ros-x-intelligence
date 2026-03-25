@@ -224,9 +224,18 @@ router.get("/stats", async (_req, res) => {
       const conversionRate = val.count > 0 ? Math.round((val.booked / val.count) * 100) : 0;
       const confidence = val.count >= 10 ? "high" : val.count >= 3 ? "medium" : "low";
       return { hook: hook!, channel: channel!, count: val.count, booked: val.booked, replied: val.replied, conversionRate, sampleSize: val.count, confidence };
-    }).sort((a, b) => b.booked - a.booked || b.count - a.count);
+    }).sort((a, b) => {
+      // Prioritise rows with at least 2 outcomes; push low-sample rows to the bottom
+      const aQualified = a.sampleSize >= 2 ? 1 : 0;
+      const bQualified = b.sampleSize >= 2 ? 1 : 0;
+      if (bQualified !== aQualified) return bQualified - aQualified;
+      // Among qualified rows: sort by conversion rate descending, break ties by sample size
+      if (b.conversionRate !== a.conversionRate) return b.conversionRate - a.conversionRate;
+      return b.sampleSize - a.sampleSize;
+    });
 
-    const bestCombo = hookChannelMatrix[0] ?? null;
+    // bestCombo: highest conversion rate with minimum sample size (>=2), else null
+    const bestCombo = hookChannelMatrix.find((r) => r.sampleSize >= 2) ?? null;
 
     // Best-performing hook by booking rate (min 2 outcomes)
     const hookMap = new Map<string, { count: number; booked: number }>();

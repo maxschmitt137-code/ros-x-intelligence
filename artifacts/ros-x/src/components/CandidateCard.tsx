@@ -120,7 +120,7 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
 
           <div className="grid grid-cols-1 gap-2 w-full max-w-[140px] text-right mt-2">
             {candidate.qualificationScore != null ? (
-              candidate.templateScoreDelta != null && candidate.templateScoreDelta !== 0 ? (
+              candidate.templateScoreDelta != null ? (
                 <div className="flex flex-col items-end gap-0.5 text-xs">
                   <button
                     onClick={() => setShowScoreBreakdown((v) => !v)}
@@ -133,7 +133,8 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
                   <span className="font-mono text-white font-bold">{candidate.qualificationScore}</span>
                   <span className={clsx(
                     "text-[10px] font-mono",
-                    candidate.templateScoreDelta > 0 ? "text-success" : "text-destructive"
+                    candidate.templateScoreDelta > 0 ? "text-success" :
+                    candidate.templateScoreDelta < 0 ? "text-destructive" : "text-muted-foreground"
                   )}>
                     {candidate.templateScoreDelta > 0 ? "+" : ""}{candidate.templateScoreDelta} tpl
                   </span>
@@ -168,7 +169,7 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
       </div>
 
       {/* Score Breakdown Panel */}
-      {showScoreBreakdown && candidate.templateScoreDelta != null && candidate.templateScoreDelta !== 0 && (
+      {showScoreBreakdown && candidate.templateScoreDelta != null && (
         <div className="mt-3 p-3 rounded-xl bg-card/50 border border-border/40">
           <div className="flex items-center gap-3 text-xs font-mono mb-2">
             <span className="text-muted-foreground">Base</span>
@@ -176,7 +177,10 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
               {Math.round((candidate.qualificationScore ?? 0) - candidate.templateScoreDelta)}
             </span>
             <span className="text-muted-foreground">→</span>
-            <span className={clsx("font-bold", candidate.templateScoreDelta > 0 ? "text-success" : "text-destructive")}>
+            <span className={clsx("font-bold",
+              candidate.templateScoreDelta > 0 ? "text-success" :
+              candidate.templateScoreDelta < 0 ? "text-destructive" : "text-muted-foreground"
+            )}>
               {candidate.templateScoreDelta > 0 ? "+" : ""}{candidate.templateScoreDelta} tpl
             </span>
             <span className="text-muted-foreground">→</span>

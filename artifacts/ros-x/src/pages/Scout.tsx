@@ -372,8 +372,11 @@ function GitHubSearchSection({ onImported }: { onImported: () => void }) {
                         {r.qualificationScore != null && (
                           <span>
                             Qual <span className="text-white">{r.qualificationScore}</span>
-                            {r.templateScoreDelta != null && r.templateScoreDelta !== 0 && (
-                              <span className={clsx("ml-1 text-[10px]", r.templateScoreDelta > 0 ? "text-green-400" : "text-red-400")}>
+                            {r.templateScoreDelta != null && (
+                              <span className={clsx("ml-1 text-[10px]",
+                                r.templateScoreDelta > 0 ? "text-green-400" :
+                                r.templateScoreDelta < 0 ? "text-red-400" : "text-muted-foreground"
+                              )}>
                                 ({r.templateScoreDelta > 0 ? "+" : ""}{r.templateScoreDelta} tpl)
                               </span>
                             )}
@@ -382,11 +385,14 @@ function GitHubSearchSection({ onImported }: { onImported: () => void }) {
                         <span className="text-muted-foreground/60">{r.publicRepos} repos · {r.followers} followers</span>
                       </div>
                       {/* Template score breakdown reasons */}
-                      {r.templateScoreBreakdown && r.templateScoreDelta != null && r.templateScoreDelta !== 0 && (
+                      {r.templateScoreBreakdown && r.templateScoreDelta != null && (
                         <div className="mt-1.5 flex items-center gap-2 text-[10px] font-mono">
                           <span className="text-muted-foreground">Base: {r.templateScoreBreakdown.baseQualification}</span>
                           <span className="text-muted-foreground">→</span>
-                          <span className={clsx(r.templateScoreDelta > 0 ? "text-green-400" : "text-red-400")}>
+                          <span className={clsx(
+                            r.templateScoreDelta > 0 ? "text-green-400" :
+                            r.templateScoreDelta < 0 ? "text-red-400" : "text-muted-foreground"
+                          )}>
                             {r.templateScoreDelta > 0 ? "+" : ""}{r.templateScoreDelta} tpl
                           </span>
                           <span className="text-muted-foreground">→</span>
