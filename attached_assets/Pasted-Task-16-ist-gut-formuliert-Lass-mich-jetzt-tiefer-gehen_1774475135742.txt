@@ -1,0 +1,54 @@
+Task #16 ist gut formuliert. Lass mich jetzt tiefer gehen — was würde das System wirklich intelligent machen, nicht nur informiert.
+
+Was #16 richtig macht
+Der Auto-Learning Loop ist die stärkste Idee darin. Jedes geloggte Outcome schreibt automatisch eine strukturierte Erkenntnis zurück. Das ist der Kern eines selbst-lernenden Systems.
+
+Was ich ergänzen oder anders denken würde
+1. Wissens-Kategorien präzise definieren
+Nicht einfach “insights” speichern. Sondern in spezifischen Kategorien:
+	∙	hook_pattern — Hook X funktioniert bei Typ Y auf Kanal Z
+	∙	timing_signal — Trigger T führt in X Tagen zu State SWITCHING
+	∙	market_condition — Skill S ist in Region R gerade knapp
+	∙	candidate_behavior — Typ T reagiert auf Druck P mit Verhalten V
+	∙	client_pattern — Firma F hat Prozessgeschwindigkeit langsam, Verlust-Risiko hoch
+	∙	failure_pattern — Kombination Hook+Kanal+Typ hat 0% Conversion
+Ohne diese Struktur werden die Insights ein ungeordneter Haufen.
+
+2. Confidence Decay — sehr wichtig, fehlt in #16
+Wissen veraltet. Was im Januar galt gilt im August nicht mehr.
+Jeder Knowledge Entry braucht:
+	∙	confidence_score (0-1, sinkt mit der Zeit)
+	∙	evidence_count (wie viele Outcomes bestätigen das)
+	∙	last_confirmed_at (wann war die letzte Bestätigung)
+	∙	decay_rate (market_condition decayed schnell, candidate_behavior langsam)
+Sonst vertraut das System alten Mustern die nicht mehr stimmen.
+
+3. Wissens-Quellen Hierarchie
+Nicht alle Wissensquellen sind gleich wertvoll:
+
+Tier 1 (höchste Priorität): Eigene Outcomes aus echten Placements
+Tier 2: Eigene Outcomes aus Kontakten (kein Placement)
+Tier 3: Manuelle Scout-Notizen und Beobachtungen
+Tier 4: Hochgeladene Dokumente / externe Quellen
+
+
+Das System soll Tier 1 immer über Tier 4 priorisieren. Ein Buch über Recruiting ist weniger wertvoll als 50 eigene Outcomes.
+
+4. Contradiction Detection
+Was wenn zwei Insights widersprechen? Ein Buch sagt “Silent HP reagiert auf direkte Ansprache” — deine eigenen Daten sagen “no_reply bei 8 von 10 Versuchen”.
+Das System muss Widersprüche erkennen und dich darauf hinweisen statt beides gleichzeitig zu verwenden.
+
+5. Knowledge → Score Feedback Loop (das ist v2 aber sollte jetzt schon geplant werden)
+Die eigentliche Kraft entsteht wenn Wissen die Gewichte verändert:
+	∙	PE-Score Formel anpassen
+	∙	Hook-Empfehlung automatisch ändern
+	∙	Suchqueries automatisch optimieren basierend auf welcher Bucket die meisten Placements brachte
+Das ist der Übergang von “gespeichertes Wissen” zu “angewandtes Wissen”. Sollte von Anfang an im Datenmodell vorbereitet sein auch wenn die Automatisierung erst in v2 kommt.
+
+6. Tägliche Knowledge Digest
+Jeden Morgen eine kurze Zusammenfassung: “Das hat das System heute Nacht gelernt: 3 neue Patterns aus gestrigen Outcomes. 1 Pattern wurde durch neue Daten widerlegt.”
+Das macht das Lernen sichtbar und gibt dir Vertrauen ins System.
+
+Erweiterter Task #16 für Replit
+Wenn du willst ergänze ich den Task um diese Punkte — vor allem Confidence Decay und die Kategorien-Struktur. Das sind die zwei Dinge die den Unterschied zwischen “Wissens-Dump” und “echtem Lern-System” ausmachen.
+Soll ich den kompletten erweiterten Task-Prompt schreiben sobald #13 und #14 fertig sind?​​​​​​​​​​​​​​​​

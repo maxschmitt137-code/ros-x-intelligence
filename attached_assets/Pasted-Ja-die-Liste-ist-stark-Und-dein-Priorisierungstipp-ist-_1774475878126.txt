@@ -1,0 +1,177 @@
+Ja — die Liste ist stark.
+Und dein Priorisierungstipp ist richtig: #3 Memory-Architektur und #1 Behavioral Scoring haben gerade den größten Hebel für ROS X. Moderne Agent-Memory-Arbeiten beschreiben Memory inzwischen als write–manage–read loop; RAG bleibt der Standard für frisches/domänenspezifisches Wissen, während Fine-Tuning eher für stabile Stil-/Policy-Anpassungen taugt und graphbasierte Memory-Ansätze interessant werden, sobald Beziehungen, Widersprüche und mehrstufige Retrievalpfade wichtig sind.  ￼
+
+Meine geschärfte Reihenfolge
+
+Tier 1 — sofort bauen
+	1.	#3 Memory-Architektur
+	2.	#1 Behavioral Scoring
+	3.	#7 Decision Feed / Next Best Action
+
+Warum: Damit definierst du erst die Lernlogik, dann die Wahrscheinlichkeitslogik, dann die Operativ-Logik.
+
+Tier 2 — direkt danach
+4. #2 Hook & Channel Optimization
+5. #6 Ghosting-Muster
+
+Warum: Diese beiden Themen liefern die stärksten Verbesserungen für Outreach und Follow-up.
+
+Tier 3 — danach
+6. #5 Company Intelligence
+
+Warum: Sehr wertvoll, aber schwerer sauber, legal und robust aufzubauen als die anderen.
+
+Was ich inhaltlich daraus machen würde
+
+1) Behavioral Scoring nicht als „ein Modell“, sondern als 3-Layer-System
+
+Statt nur ein Placement-Score:
+	•	Reply Probability
+	•	Positive Interest Probability
+	•	Booked / Placement Probability
+
+Denn frühe Funnel-Signale und echte Placements haben nicht dieselben Treiber. In Recruiting-Analytics und Outreach-Forschung sieht man immer wieder: Personalisierung, Timing, Kanal, Seniority-Fit und Prozessqualität wirken stark auf frühe Antworten; spätere Conversion hängt zusätzlich an Match-Qualität, Prozessgeschwindigkeit und Candidate Experience. LinkedIn nennt z. B. eine deutliche Verbesserung durch personalisierte Nachrichten; Greenhouse betont Candidate Experience und Ghosting als entscheidende Funnel-Bremsen.  ￼
+
+Für ROS X konkret sinnvolle Feature-Gruppen:
+	•	Candidate: seniority, function, geo, likely passiveness
+	•	Company/role: comp, brand strength, remote/hybrid, urgency
+	•	Process: speed, stage friction, response latency
+	•	Outreach: hook type, message length, personalization depth, channel
+	•	Temporal: send time, follow-up gap, hiring seasonality
+	•	Relationship: warm intro, prior touch, mutuals
+	•	Historical: persona × hook × channel performance
+
+2) Hook × Channel Matrix wissenschaftlicher bauen
+
+Nicht nur „welcher Hook funktioniert“, sondern:
+	•	für wen
+	•	auf welchem Kanal
+	•	in welcher Funnel-Phase
+	•	mit welcher Friktion
+
+LinkedIn berichtet, dass die meisten InMail-Antworten innerhalb einer Woche kommen und empfiehlt Follow-ups frühestens nach sieben Tagen; außerdem ist Personalisierung klar positiv. Das spricht für eine Matrix mit persona × channel × hook × delay.  ￼
+
+Wichtige Hook-Typen für ROS X:
+	•	credibility-first
+	•	curiosity-gap
+	•	role-specific pain/mission
+	•	social proof
+	•	timing/event trigger
+	•	soft exclusivity
+
+Nicht als starre Templates, sondern als testbare Pattern mit Outcome-History.
+
+3) Memory-Architektur: klare Entscheidung
+
+Für dein jetziges Stadium würde ich nicht Fine-Tuning priorisieren.
+
+Empfohlene Architektur für ROS X v1:
+	•	RAG für PDFs, Notes, Call-Notes, Outcome-Patterns
+	•	Structured memory layer für normalisierte Insights
+	•	Graph/light relationship layer für persona ↔ hook ↔ channel ↔ outcome
+	•	No fine-tuning yet
+
+Warum: RAG ist schneller, billiger, leichter auditierbar und besser für sich änderndes Wissen. Fine-Tuning lohnt eher, wenn du sehr stabile, wiederkehrende Output-Formate oder Stil-/Policy-Anpassungen brauchst. Neuere Surveys trennen genau diese Rollen ziemlich klar.  ￼
+
+Faustregel für ROS X:
+	•	RAG, wenn Wissen frisch, editierbar, nachvollziehbar sein muss
+	•	Graph memory, wenn Beziehungen wichtig sind
+	•	Fine-tuning, erst später für Stilkonsistenz oder Klassifikationsspezialisierung
+
+4) Ghosting als eigenständiges Risiko-Modell
+
+Das ist größer als nur ein kleines Feature. Greenhouse meldete 2025, dass 50% der US-Kandidaten Arbeitgeber im Hiring-Prozess ghosteten, ein deutlicher Anstieg gegenüber 2023; parallel nennen Kandidaten selbst Ghosting und schlechte Experience als Top-Probleme.  ￼
+
+Deshalb würde ich ein eigenes ghosting_risk_score bauen, gespeist aus:
+	•	response delay drift
+	•	stage-to-stage slowdown
+	•	repeated reschedules
+	•	lower text entropy / shorter replies
+	•	compensation mismatch signals
+	•	process length
+	•	too many interview rounds
+	•	competitor heat / market heat
+	•	candidate passiveness + no urgency
+
+5) Decision Feed: von Trading/ER/Sales lernen
+
+Dein #7 ist unterschätzt.
+ROS X braucht im Kern eine Next Best Action Engine, nicht bloß Listen.
+
+Bestes Modell dafür:
+	•	expected_value = success_prob × value - cost - risk
+	•	plus Hard Constraints
+	•	plus Queue Priority
+	•	plus cooldown / anti-spam logic
+
+Also eher wie:
+	•	Trading signal engine
+	•	Sales sequencing engine
+	•	Triage queue
+
+als wie ein simples CRM.
+
+Was ich an deiner Frageliste noch verbessern würde
+
+Ich würde die Fragen präziser machen, damit die Recherche direkt baubare Artefakte ergibt.
+
+Bessere Version von #1
+
+„Welche ML-Modelle eignen sich für mehrstufige Recruiting-Conversion-Prognosen (reply, interested, booked, placed)? Welche Feature-Familien haben in der Literatur und Praxis die höchste Vorhersagekraft? Wie sollte man Label Leakage vermeiden?“
+
+Bessere Version von #2
+
+„Welche psychologischen Trigger und Messaging-Elemente erhöhen Response Rates in kaltem B2B-/Recruiting-Outreach? Wie unterscheiden sich Effekte nach Kanal, Persona, Seniority und Timing?“
+
+Bessere Version von #3
+
+„Wie entwerfe ich ein selbstlernendes LLM-Knowledge-System mit write–manage–read loop, strukturierter Retrieval-Schicht, Feedback-Reinforcement, contradiction handling und auditierbarer Memory-Governance?“
+
+Bessere Version von #5
+
+„Welche Unternehmenssignale können legal aus first-party, public-web und user-provided data aggregiert werden? Wie trennt man zulässige Enrichment-, Review- und Derived-Signal-Layer?“
+
+Bessere Version von #6
+
+„Welche Frühindikatoren sagen Candidate Ghosting voraus, und welche Interventionspunkte reduzieren Ghosting am stärksten?“
+
+Bessere Version von #7
+
+„Wie entwirft man eine Next Best Action Engine mit Prioritätswarteschlange, EV-Scoring, Friktionskosten, Cooldowns und Explainability?“
+
+Zwei Punkte fehlen noch
+
+#8 Evaluation / Experimentation Layer
+Ohne das lernst du nicht sauber.
+Frage:
+„Wie baue ich ein Online-/Offline-Eval-System für Outreach und Candidate Conversion, das A/B-Tests, counterfactual logging, uplift measurement und drift detection unterstützt?“
+
+#9 Data Governance / Legality
+Gerade für Company Intelligence wichtig.
+Frage:
+„Welche Recruiting- und Company-Signale dürfen aus öffentlichen Quellen, user-supplied data und platform-native data legal genutzt werden? Wie trennt man compliant enrichment von problematischem scraping?“
+
+Mein konkreter Vorschlag für ROS X
+
+Jetzt sofort als Task-Paket:
+	•	Task A: Memory Architecture Spec v2
+	•	Task B: Placement Energy Scoring Spec v2
+	•	Task C: Ghosting Risk Spec v1
+	•	Task D: Decision Feed / Next Best Action Spec v1
+
+Damit hast du:
+	•	Lernschicht
+	•	Vorhersageschicht
+	•	Risikoschicht
+	•	Handlungsschicht
+
+Das ist die richtige Reihenfolge.
+
+Meine klare Empfehlung
+
+Dein Bauchgefühl stimmt:
+#3 zuerst, #1 direkt danach.
+Dann #7, nicht #2.
+Weil ein besserer Hook weniger wert ist als eine gute Systemlogik, die überhaupt weiß, wen du wann und warum kontaktieren solltest. Die Outreach-Optimierung wird stärker, wenn sie auf Memory + Scoring + Decisioning aufsetzt.  ￼
+
+Ich kann dir daraus direkt als Nächstes eine saubere ROS X Research Roadmap mit Task-Definitions (#16/#17 erweitert) machen.
