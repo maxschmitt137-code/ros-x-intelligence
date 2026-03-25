@@ -263,8 +263,8 @@ export interface Outcome {
   notes?: string | null;
   querySource?: string | null;
   roleTemplateId?: number | null;
-  /** How the hook/channel decision was made (system_default | template_override | operator_override) */
-  decisionSource?: string | null;
+  /** How the hook/channel decision was made */
+  decisionSource?: "system_default" | "template_override" | "operator_override" | null;
   /** The qualification score delta applied by the template at time of import */
   templateScoreDelta?: number | null;
   createdAt: string;
@@ -392,7 +392,17 @@ export interface TemplatePerformanceRow {
   placed: number;
   avgQualScore: number;
   avgPlacementEnergy: number;
-  /** Percentage of imported candidates that resulted in a booking */
+  /** Percentage of imported candidates promoted to active (imported→promoted) */
+  promotedRate: number;
+  /** Percentage of promoted candidates that were contacted (promoted→contacted) */
+  contactedRate: number;
+  /** Percentage of contacted candidates that replied (contacted→replied) */
+  repliedRate: number;
+  /** Percentage of replied candidates that booked a call (replied→booked) */
+  bookedRate: number;
+  /** Percentage of booked candidates that were placed (booked→placed) */
+  placedRate: number;
+  /** Percentage of imported candidates that resulted in a booking (overall funnel) */
   importToBookedRate: number;
   contactToBookedRate: number;
   contactToRepliedRate: number;

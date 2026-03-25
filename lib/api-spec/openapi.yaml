@@ -667,8 +667,9 @@ components:
           nullable: true
         decisionSource:
           type: string
+          enum: [system_default, template_override, operator_override]
           nullable: true
-          description: How the hook/channel decision was made (system_default | template_override | operator_override)
+          description: How the hook/channel decision was made
         templateScoreDelta:
           type: integer
           nullable: true
@@ -1026,9 +1027,24 @@ components:
           type: integer
         avgPlacementEnergy:
           type: integer
+        promotedRate:
+          type: integer
+          description: Percentage of imported candidates promoted to active (imported→promoted)
+        contactedRate:
+          type: integer
+          description: Percentage of promoted candidates that were contacted (promoted→contacted)
+        repliedRate:
+          type: integer
+          description: Percentage of contacted candidates that replied (contacted→replied)
+        bookedRate:
+          type: integer
+          description: Percentage of replied candidates that booked a call (replied→booked)
+        placedRate:
+          type: integer
+          description: Percentage of booked candidates that were placed (booked→placed)
         importToBookedRate:
           type: integer
-          description: Percentage of imported candidates that resulted in a booking
+          description: Percentage of imported candidates that resulted in a booking (overall funnel)
         contactToBookedRate:
           type: integer
         contactToRepliedRate:
