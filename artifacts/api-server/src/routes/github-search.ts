@@ -100,6 +100,7 @@ interface GitHubRepo {
   language: string | null;
   description: string | null;
   owner: { login: string };
+  topics?: string[];
 }
 
 // Hard rejection filters
@@ -515,6 +516,60 @@ function scoreProfile(user: GitHubUser, repos: GitHubRepo[], bucket: string): {
   };
 }
 
+// Apply role template scoring adjustments on top of base scoreProfile results
+function applyTemplateScoreAdjustments(
+  scores: ReturnType<typeof scoreProfile>,
+  user: GitHubUser,
+  repos: GitHubRepo[],
+  roleTemplate: typeof roleTemplatesTable.$inferSelect
+): ReturnType<typeof scoreProfile> {
+  let qualificationScore = scores.qualificationScore;
+  let priorityScore = scores.priorityScore;
+
+  const langs = (scores.repoLanguages ?? []).map((l) => l.toLowerCase());
+  const bio = (user.bio ?? "").toLowerCase();
+  const company = (user.company ?? "").toLowerCase();
+  const location = (user.location ?? "").toLowerCase();
+  const repoTopics = repos.flatMap((r) => r.topics ?? []).map((t) => t.toLowerCase());
+  const allSignals = [...langs, bio, company, ...repoTopics];
+
+  // mustHaveStack: +10 per matched term (up to +30); -15 per missing term (penalty)
+  const mustHaveStack = roleTemplate.mustHaveStack ?? [];
+  let mustMatchCount = 0;
+  let mustMissCount = 0;
+  for (const term of mustHaveStack) {
+    const t = term.toLowerCase();
+    const matched = allSignals.some((s) => s.includes(t));
+    if (matched) mustMatchCount++;
+    else mustMissCount++;
+  }
+  qualificationScore = Math.max(0, Math.min(100,
+    qualificationScore + mustMatchCount * 10 - mustMissCount * 15
+  ));
+
+  // niceToHaveStack: +5 per matched term (up to +20)
+  const niceToHaveStack = roleTemplate.niceToHaveStack ?? [];
+  let niceMatchCount = 0;
+  for (const term of niceToHaveStack) {
+    const t = term.toLowerCase();
+    if (allSignals.some((s) => s.includes(t))) niceMatchCount++;
+  }
+  qualificationScore = Math.max(0, Math.min(100,
+    qualificationScore + Math.min(niceMatchCount * 5, 20)
+  ));
+
+  // preferredLocations: +8 priority boost if location matches
+  const preferredLocations: string[] = roleTemplate.preferredLocations ?? [];
+  const locationMatch = preferredLocations.length > 0 && preferredLocations.some(
+    (loc: string) => location.includes(loc.toLowerCase()) || loc.toLowerCase().includes(location)
+  );
+  if (locationMatch) {
+    priorityScore = Math.min(100, priorityScore + 8);
+  }
+
+  return { ...scores, qualificationScore, priorityScore };
+}
+
 // GitHub API helpers
 
 async function fetchGitHubUser(login: string): Promise<GitHubUser | null> {
@@ -658,7 +713,7 @@ router.post("/run", async (req, res) => {
         const bio = (user.bio ?? "").toLowerCase();
         const company = (user.company ?? "").toLowerCase();
         const rejected_term = roleTemplate.rejectTerms.find(
-          (term) => bio.includes(term.toLowerCase()) || company.includes(term.toLowerCase())
+          (term: string) => bio.includes(term.toLowerCase()) || company.includes(term.toLowerCase())
         );
         if (rejected_term) {
           rejected.push({ username: login, reason: `Role template reject term: ${rejected_term}` });
@@ -669,7 +724,12 @@ router.post("/run", async (req, res) => {
       // Fetch real repos for enrichment
       const repos = await fetchUserRepos(login);
 
-      const scores = scoreProfile(user, repos, bucket ?? "dach_senior_fit");
+      let scores = scoreProfile(user, repos, bucket ?? "dach_senior_fit");
+
+      // Apply role template scoring adjustments (stack boosts, location priority)
+      if (roleTemplate) {
+        scores = applyTemplateScoreAdjustments(scores, user, repos, roleTemplate);
+      }
 
       // Apply role template qualification filter
       const qualScore = scores.qualificationScore ?? 0;
@@ -770,9 +830,7 @@ router.post("/import", async (req, res) => {
   // Fetch real repos for enrichment
   const repos = await fetchUserRepos(username);
 
-  const scores = scoreProfile(user, repos, bucket ?? "dach_senior_fit");
-  const outreachPriority = computeOutreachPriority(scores.alphaScore, scores.switchProbability, scores.contactability);
-  const placementEnergy = computePlacementEnergy(scores.alphaScore, scores.switchProbability, scores.contactability, scores.state);
+  let scores = scoreProfile(user, repos, bucket ?? "dach_senior_fit");
 
   // Fetch role template for import override
   let importRoleTemplate: typeof roleTemplatesTable.$inferSelect | null = null;
@@ -780,6 +838,14 @@ router.post("/import", async (req, res) => {
     const [tpl] = await db.select().from(roleTemplatesTable).where(eq(roleTemplatesTable.id, importRoleTemplateId));
     importRoleTemplate = tpl ?? null;
   }
+
+  // Apply template-aware scoring adjustments (mustHaveStack boosts, niceToHaveStack boosts, location priority)
+  if (importRoleTemplate) {
+    scores = applyTemplateScoreAdjustments(scores, user, repos, importRoleTemplate);
+  }
+
+  const outreachPriority = computeOutreachPriority(scores.alphaScore, scores.switchProbability, scores.contactability);
+  const placementEnergy = computePlacementEnergy(scores.alphaScore, scores.switchProbability, scores.contactability, scores.state);
 
   // Role template overrides: hook and channel recommendations take precedence over archetype defaults
   const finalHookType = importRoleTemplate?.hookRecommendation ?? scores.hookType;
