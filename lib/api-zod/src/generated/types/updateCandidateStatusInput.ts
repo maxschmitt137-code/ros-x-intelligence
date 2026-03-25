@@ -9,4 +9,6 @@ import type { UpdateCandidateStatusInputFeedStatus } from "./updateCandidateStat
 
 export interface UpdateCandidateStatusInput {
   feedStatus: UpdateCandidateStatusInputFeedStatus;
+  /** Optional reason for parking or rejecting */
+  reason?: string | null;
 }

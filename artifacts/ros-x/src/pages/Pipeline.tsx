@@ -1,7 +1,11 @@
+import { useState } from "react";
 import { Layout } from "@/components/Layout";
-import { useListCandidates } from "@workspace/api-client-react";
+import { useListCandidates, useUpdateCandidateStatus, type Candidate } from "@workspace/api-client-react";
+import { ReasonPicker } from "@/components/ReasonPicker";
+import { CandidateTimeline } from "@/components/CandidateTimeline";
 import { clsx } from "clsx";
-import { Activity, Clock, Zap } from "lucide-react";
+import { Activity, Clock, Zap, PauseCircle, XCircle } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 
 const COLUMNS = [
   { id: "URGENT", label: "Urgent Action", color: "text-destructive", border: "border-destructive/30", bg: "bg-destructive/5" },
@@ -10,8 +14,13 @@ const COLUMNS = [
   { id: "STABLE", label: "Stable/Parked", color: "text-muted-foreground", border: "border-border", bg: "bg-secondary/20" },
 ];
 
+type PendingAction = { candidate: Candidate; action: "parked" | "rejected" };
+
 export default function Pipeline() {
   const { data: candidates, isLoading } = useListCandidates({ tab: 'pipeline' });
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const queryClient = useQueryClient();
+  const { mutate: updateStatus, isPending } = useUpdateCandidateStatus();
 
   if (isLoading) {
     return (
@@ -23,13 +32,25 @@ export default function Pipeline() {
     );
   }
 
-  // Group candidates by state
   const grouped = candidates?.reduce((acc, candidate) => {
     const state = candidate.state;
     if (!acc[state]) acc[state] = [];
     acc[state].push(candidate);
     return acc;
   }, {} as Record<string, typeof candidates>) || {};
+
+  function handleReasonConfirm(reason: string) {
+    if (!pendingAction) return;
+    updateStatus(
+      { id: pendingAction.candidate.id, data: { feedStatus: pendingAction.action, reason } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: ["/api/candidates"] });
+          setPendingAction(null);
+        },
+      }
+    );
+  }
 
   return (
     <Layout>
@@ -45,7 +66,6 @@ export default function Pipeline() {
             
             return (
               <div key={col.id} className="min-w-[300px] w-[320px] flex-shrink-0 flex flex-col snap-start">
-                {/* Column Header */}
                 <div className={clsx("p-3 rounded-t-xl border-t border-x mb-[-1px] flex justify-between items-center", col.border, col.bg)}>
                   <h3 className={clsx("font-display font-bold text-sm tracking-wide uppercase", col.color)}>
                     {col.label}
@@ -55,12 +75,11 @@ export default function Pipeline() {
                   </span>
                 </div>
                 
-                {/* Column Body */}
                 <div className={clsx("flex-1 rounded-b-xl border bg-card/30 p-3 overflow-y-auto space-y-3 custom-scrollbar", col.border)}>
                   {columnCandidates.map((candidate, idx) => (
                     <div 
                       key={candidate.id} 
-                      className="bg-card border border-border/60 rounded-xl p-4 shadow-lg hover:border-primary/50 transition-colors cursor-grab active:cursor-grabbing animate-fade-in"
+                      className="bg-card border border-border/60 rounded-xl p-4 shadow-lg hover:border-primary/50 transition-colors animate-fade-in"
                       style={{ animationDelay: `${idx * 0.05}s` }}
                     >
                       <div className="flex justify-between items-start mb-2">
@@ -74,10 +93,29 @@ export default function Pipeline() {
                       </div>
                       <p className="text-xs text-muted-foreground mb-3 truncate">{candidate.role || "Unknown Role"}</p>
                       
-                      <div className="flex justify-between items-center text-[10px] text-muted-foreground font-mono pt-2 border-t border-border/40">
+                      <div className="flex justify-between items-center text-[10px] text-muted-foreground font-mono pt-2 border-t border-border/40 mb-3">
                         <span className="flex items-center gap-1"><Activity className="w-3 h-3"/> {(candidate.switchProbability*100).toFixed(0)}%</span>
                         <span className="flex items-center gap-1"><Clock className="w-3 h-3"/> {candidate.windowDecay ? `${candidate.windowDecay}d` : '--'}</span>
                       </div>
+
+                      <div className="flex gap-1.5">
+                        <button
+                          onClick={() => setPendingAction({ candidate, action: "parked" })}
+                          disabled={isPending}
+                          className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-warning/30 bg-warning/10 hover:bg-warning/20 text-warning text-[10px] font-semibold transition-colors"
+                        >
+                          <PauseCircle className="w-3 h-3" /> Park
+                        </button>
+                        <button
+                          onClick={() => setPendingAction({ candidate, action: "rejected" })}
+                          disabled={isPending}
+                          className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-destructive/30 bg-destructive/10 hover:bg-destructive/20 text-destructive text-[10px] font-semibold transition-colors"
+                        >
+                          <XCircle className="w-3 h-3" /> Reject
+                        </button>
+                      </div>
+
+                      <CandidateTimeline candidateId={candidate.id} />
                     </div>
                   ))}
                   
@@ -92,6 +130,16 @@ export default function Pipeline() {
           })}
         </div>
       </div>
+
+      {pendingAction && (
+        <ReasonPicker
+          action={pendingAction.action}
+          candidateName={pendingAction.candidate.fullName || pendingAction.candidate.username}
+          onConfirm={handleReasonConfirm}
+          onCancel={() => setPendingAction(null)}
+          loading={isPending}
+        />
+      )}
     </Layout>
   );
 }

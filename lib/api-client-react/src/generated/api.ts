@@ -18,6 +18,7 @@ import type {
 
 import type {
   Candidate,
+  CandidateEvent,
   CreateCandidateInput,
   CreateRoleTemplateInput,
   ErrorResponse,
@@ -641,6 +642,94 @@ export const useUpdateCandidateStatus = <
 > => {
   return useMutation(getUpdateCandidateStatusMutationOptions(options));
 };
+
+/**
+ * @summary Get the event timeline for a candidate
+ */
+export const getGetCandidateTimelineUrl = (id: number) => {
+  return `/api/candidates/${id}/timeline`;
+};
+
+export const getCandidateTimeline = async (
+  id: number,
+  options?: RequestInit,
+): Promise<CandidateEvent[]> => {
+  return customFetch<CandidateEvent[]>(getGetCandidateTimelineUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetCandidateTimelineQueryKey = (id: number) => {
+  return [`/api/candidates/${id}/timeline`] as const;
+};
+
+export const getGetCandidateTimelineQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCandidateTimeline>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getCandidateTimeline>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetCandidateTimelineQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getCandidateTimeline>>
+  > = ({ signal }) => getCandidateTimeline(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCandidateTimeline>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetCandidateTimelineQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCandidateTimeline>>
+>;
+export type GetCandidateTimelineQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get the event timeline for a candidate
+ */
+
+export function useGetCandidateTimeline<
+  TData = Awaited<ReturnType<typeof getCandidateTimeline>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getCandidateTimeline>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetCandidateTimelineQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Log an outcome for a candidate

@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import {
   candidatesTable,
   outcomesTable,
+  candidateEventsTable,
 } from "@workspace/db/schema";
 import {
   CreateCandidateBody,
@@ -26,6 +27,26 @@ function computePlacementEnergy(alpha: number, sw: number, contact: number, stat
   const identityGap = Math.max(0, alpha - (alpha * 0.7));
   const timing = stateMultiplier;
   return Math.min(Math.round((identityGap + sw * 0.5 + contact * 0.3) * timing * 100), 100);
+}
+
+async function logEvent(
+  candidateId: number,
+  eventType: typeof candidateEventsTable.$inferInsert["eventType"],
+  opts?: {
+    fromStatus?: string;
+    toStatus?: string;
+    reason?: string;
+    metadata?: Record<string, unknown>;
+  }
+) {
+  await db.insert(candidateEventsTable).values({
+    candidateId,
+    eventType,
+    fromStatus: opts?.fromStatus ?? null,
+    toStatus: opts?.toStatus ?? null,
+    reason: opts?.reason ?? null,
+    metadata: opts?.metadata ?? null,
+  });
 }
 
 function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcomeType?: string | null, outcomesCount?: number) {
@@ -79,8 +100,6 @@ router.get("/", async (req, res) => {
   const tabFilter = query.success ? query.data.tab : undefined;
   const stateFilter = query.success ? query.data.state : undefined;
 
-  // Determine feedStatus filter by tab
-  // feed = active only, pipeline = active+parked, inbox = staged, all/undefined = all
   let feedStatusFilter: string[] | undefined;
   if (tabFilter === "feed") {
     feedStatusFilter = ["active"];
@@ -90,7 +109,6 @@ router.get("/", async (req, res) => {
     feedStatusFilter = ["staged"];
   }
 
-  // Sort by priorityScore (new engine) NULLS LAST, then outreachPriority for legacy rows
   let candidates = await db.select().from(candidatesTable).orderBy(
     sql`${candidatesTable.priorityScore} DESC NULLS LAST`,
     desc(candidatesTable.outreachPriority)
@@ -147,6 +165,11 @@ router.post("/", async (req, res) => {
     switchReason: data.switchReason ?? null,
     notes: data.notes ?? null,
   }).returning();
+
+  await logEvent(created!.id, "imported", {
+    toStatus: created!.feedStatus,
+    metadata: { role: created!.role, candidateType: created!.candidateType },
+  });
 
   res.status(201).json(candidateToResponse(created!, null, 0));
 });
@@ -209,6 +232,18 @@ router.patch("/:id", async (req, res) => {
   updates.placementEnergy = computePlacementEnergy(alpha, sw, contact, state);
 
   const [updated] = await db.update(candidatesTable).set(updates).where(eq(candidatesTable.id, id)).returning();
+
+  if (data.state !== undefined && data.state !== existing.state) {
+    await logEvent(id, "state_changed", {
+      fromStatus: existing.state,
+      toStatus: data.state,
+    });
+  }
+
+  if (data.notes !== undefined && data.notes !== existing.notes) {
+    await logEvent(id, "note_updated");
+  }
+
   const outcomes = await db.select().from(outcomesTable).where(eq(outcomesTable.candidateId, id)).orderBy(desc(outcomesTable.createdAt));
   res.json(candidateToResponse(updated!, outcomes[0]?.outcomeType ?? null, outcomes.length));
 });
@@ -220,7 +255,7 @@ router.patch("/:id/status", async (req, res) => {
     return;
   }
 
-  const { feedStatus } = req.body as { feedStatus?: unknown };
+  const { feedStatus, reason } = req.body as { feedStatus?: unknown; reason?: string };
   if (!feedStatus || !VALID_FEED_STATUSES.includes(feedStatus as FeedStatusValue)) {
     res.status(400).json({ error: `feedStatus must be one of: ${VALID_FEED_STATUSES.join(", ")}` });
     return;
@@ -237,6 +272,18 @@ router.patch("/:id/status", async (req, res) => {
     .set({ feedStatus: feedStatus as FeedStatusValue, updatedAt: new Date() })
     .where(eq(candidatesTable.id, id))
     .returning();
+
+  const eventTypeMap: Record<FeedStatusValue, typeof candidateEventsTable.$inferInsert["eventType"]> = {
+    active: "promoted",
+    parked: "parked",
+    rejected: "rejected",
+    staged: "promoted",
+  };
+  await logEvent(id, eventTypeMap[feedStatus as FeedStatusValue], {
+    fromStatus: existing.feedStatus,
+    toStatus: feedStatus as string,
+    reason: reason ?? undefined,
+  });
 
   const outcomes = await db.select().from(outcomesTable).where(eq(outcomesTable.candidateId, id)).orderBy(desc(outcomesTable.createdAt));
   res.json(candidateToResponse(updated!, outcomes[0]?.outcomeType ?? null, outcomes.length));
@@ -291,10 +338,20 @@ router.post("/:id/outcomes", async (req, res) => {
     templateScoreDelta: candidate.templateScoreDelta ?? null,
   }).returning();
 
+  await logEvent(id, "outcome_logged", {
+    metadata: {
+      outcomeType: data.outcomeType,
+      channel: data.channel,
+      hookUsed: data.hookUsed,
+    },
+  });
+
   if (data.outcomeType === "placed") {
     await db.update(candidatesTable).set({ state: "STABLE", updatedAt: new Date() }).where(eq(candidatesTable.id, id));
+    await logEvent(id, "state_changed", { fromStatus: candidate.state, toStatus: "STABLE" });
   } else if (data.outcomeType === "interested" || data.outcomeType === "booked" || data.outcomeType === "call_booked" || data.outcomeType === "replied") {
     await db.update(candidatesTable).set({ state: "SWITCHING", updatedAt: new Date() }).where(eq(candidatesTable.id, id));
+    await logEvent(id, "state_changed", { fromStatus: candidate.state, toStatus: "SWITCHING" });
   }
 
   res.status(201).json({
@@ -310,6 +367,37 @@ router.post("/:id/outcomes", async (req, res) => {
     templateScoreDelta: outcome!.templateScoreDelta ?? null,
     createdAt: outcome!.createdAt.toISOString(),
   });
+});
+
+router.get("/:id/timeline", async (req, res) => {
+  const id = parseInt(req.params.id ?? "");
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid ID" });
+    return;
+  }
+
+  const [candidate] = await db.select({ id: candidatesTable.id }).from(candidatesTable).where(eq(candidatesTable.id, id));
+  if (!candidate) {
+    res.status(404).json({ error: "Candidate not found" });
+    return;
+  }
+
+  const events = await db
+    .select()
+    .from(candidateEventsTable)
+    .where(eq(candidateEventsTable.candidateId, id))
+    .orderBy(desc(candidateEventsTable.createdAt));
+
+  res.json(events.map(e => ({
+    id: e.id,
+    candidateId: e.candidateId,
+    eventType: e.eventType,
+    fromStatus: e.fromStatus ?? null,
+    toStatus: e.toStatus ?? null,
+    reason: e.reason ?? null,
+    metadata: e.metadata ?? null,
+    createdAt: e.createdAt.toISOString(),
+  })));
 });
 
 export default router;

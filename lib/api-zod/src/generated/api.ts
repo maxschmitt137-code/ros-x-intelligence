@@ -119,7 +119,9 @@ export const ListCandidatesResponseItem = zod.object({
   templateScoreReasons: zod
     .array(zod.string())
     .nullish()
-    .describe("Per-signal reasons for template score adjustments"),
+    .describe(
+      "Per-signal reasons for template score adjustments (must-have match\/miss, nice-to-have, location)",
+    ),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -255,7 +257,9 @@ export const GetCandidateResponse = zod.object({
   templateScoreReasons: zod
     .array(zod.string())
     .nullish()
-    .describe("Per-signal reasons for template score adjustments"),
+    .describe(
+      "Per-signal reasons for template score adjustments (must-have match\/miss, nice-to-have, location)",
+    ),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -371,7 +375,9 @@ export const UpdateCandidateResponse = zod.object({
   templateScoreReasons: zod
     .array(zod.string())
     .nullish()
-    .describe("Per-signal reasons for template score adjustments"),
+    .describe(
+      "Per-signal reasons for template score adjustments (must-have match\/miss, nice-to-have, location)",
+    ),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -394,6 +400,10 @@ export const UpdateCandidateStatusParams = zod.object({
 
 export const UpdateCandidateStatusBody = zod.object({
   feedStatus: zod.enum(["staged", "active", "parked", "rejected"]),
+  reason: zod
+    .string()
+    .nullish()
+    .describe("Optional reason for parking or rejecting"),
 });
 
 export const UpdateCandidateStatusResponse = zod.object({
@@ -487,12 +497,44 @@ export const UpdateCandidateStatusResponse = zod.object({
   templateScoreReasons: zod
     .array(zod.string())
     .nullish()
-    .describe("Per-signal reasons for template score adjustments"),
+    .describe(
+      "Per-signal reasons for template score adjustments (must-have match\/miss, nice-to-have, location)",
+    ),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
   outcomesCount: zod.number(),
 });
+
+/**
+ * @summary Get the event timeline for a candidate
+ */
+export const GetCandidateTimelineParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetCandidateTimelineResponseItem = zod.object({
+  id: zod.number(),
+  candidateId: zod.number(),
+  eventType: zod.enum([
+    "imported",
+    "promoted",
+    "parked",
+    "rejected",
+    "state_changed",
+    "outcome_logged",
+    "contacted",
+    "note_updated",
+  ]),
+  fromStatus: zod.string().nullable(),
+  toStatus: zod.string().nullable(),
+  reason: zod.string().nullable(),
+  metadata: zod.record(zod.string(), zod.unknown()).nullable(),
+  createdAt: zod.date(),
+});
+export const GetCandidateTimelineResponse = zod.array(
+  GetCandidateTimelineResponseItem,
+);
 
 /**
  * @summary Log an outcome for a candidate
@@ -530,7 +572,9 @@ export const LogOutcomeBody = zod.object({
   decisionSource: zod
     .enum(["system_default", "template_override", "operator_override"])
     .nullish()
-    .describe("Operator override for how the hook/channel decision was made. Inferred automatically if not provided."),
+    .describe(
+      "Operator override for how the hook\/channel decision was made. Inferred automatically if not provided.",
+    ),
 });
 
 /**

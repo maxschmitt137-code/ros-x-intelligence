@@ -1,0 +1,635 @@
+Ja. Danach würde ich nicht nur „weiter verbessern“, sondern ROS X auf die nächste echte Stufe heben:
+
+ROS X vNext = Opportunity Router + Company Truth + Reanimation Engine
+
+Warum genau das?
+Weil die großen Recruiting-Systeme heute zwar schon Sourcing/CRM, Sequences, Analytics und strukturierte Scorecards haben, aber der eigentliche Hebel für euch woanders liegt: wer heute für welche Rolle bei welcher Firma mit welchem Hook den höchsten erwarteten Wert hat. Ashby betont Sourcing/CRM und Sequence-Workflows, Gem positioniert sich als AI-first ATS/CRM/Sourcing/Analytics-Plattform, und Greenhouse bleibt stark bei strukturierter Bewertung per Scorecards. Das bestätigt: Der Markt ist gut bei Workflow, aber schwächer bei kapitalallokationsartiger Priorisierung. Genau da liegt euer Edge.  
+
+Dazu kommt: Wenn ihr Kandidaten- oder Jobentscheidungen algorithmisch im Employment-Kontext priorisiert, bewegt ihr euch in einem regulativ sensiblen Bereich. Die EU behandelt AI in Beschäftigungskontexten als Hochrisiko-Bereich; darum sollte ROS X jede Empfehlung erklärbar, evidenzbasiert und reviewbar machen und nie als black box agieren.  
+
+Und technisch wichtig für euren „live“-Anspruch: GitHub ist nicht wirklich Echtzeit für öffentliche Discovery. Die Search API hat restriktive Limits, und die öffentlichen Events sind laut GitHub nicht für Real-Time-Use-Cases gebaut; die Latenz kann zwischen 30 Sekunden und 6 Stunden liegen. Webhooks helfen nur bei Repos/Orgs, die ihr selbst kontrolliert oder wo ihr installiert seid. Für echtes ROS-X-Monitoring heißt das: Polling + Queue + Priorisierung + Diffing, nicht „echtes Live-Streaming“ aus fremden Profilen.  
+
+Die klügste nächste Produktstufe
+
+1. Opportunity Router
+
+Das ist der Kern.
+
+Nicht mehr:
+	•	gute Kandidaten finden
+	•	Jobs einzeln matchen
+	•	Firmen separat ansehen
+
+Sondern:
+	•	Candidate × Job × Company × Timing × Hook × Channel → Expected Value
+
+Der Router soll jeden Tag die besten Aktionen ausspucken:
+	•	Contact now
+	•	Warm up first
+	•	Wait for trigger
+	•	Not worth pursuing
+
+Und zwar mit:
+	•	final opportunity score
+	•	close probability
+	•	expected fee
+	•	confidence
+	•	decision sentence
+	•	best hook
+	•	best channel
+	•	best target company
+
+Das ist der Punkt, an dem ROS X von einem Recruiter-Tool zu einem Decision Engine / Deal Engine wird.
+
+2. Company Truth Layer
+
+Der zweitwichtigste Schritt.
+
+Nicht nur Kandidaten lernen. Firmen lernen.
+
+Für jede Firma speichert ROS X:
+	•	Reaktionsgeschwindigkeit
+	•	Offer-Akzeptanzrate
+	•	Candidate Drop-Off pro Prozessschritt
+	•	Gehaltsrealismus
+	•	Qualitätsniveau der Briefings
+	•	welche Kandidatentypen dort wirklich closen
+	•	wo ihre Prozesse gute Kandidaten zerstören
+
+Dann sagt ROS X nicht nur „der Kandidat ist gut“, sondern:
+	•	„guter Kandidat, aber schlechte Firma für diesen Typ“
+	•	„Firma zahlt gut, reagiert aber zu langsam“
+	•	„Firma funktioniert stark bei Silent High Performers“
+	•	„Freelancer-Conversions hier überdurchschnittlich“
+
+Das ist operativ extrem wertvoll.
+
+3. Reanimation Engine
+
+Viele Kandidaten sind nicht „nein“, sondern „noch nicht“.
+
+Darum muss ROS X automatisch erkennen:
+	•	wen nach 14 Tagen
+	•	wen nach 30 Tagen
+	•	wen nach 90 Tagen
+	•	mit welchem neuen Hook
+	•	wegen welchem Trigger
+
+Trigger:
+	•	neue passende Rolle
+	•	Funding-News
+	•	ähnliche Firma sucht
+	•	Candidate State kippt
+	•	neuer Channel sinnvoll
+	•	vorher falsches Timing
+
+Das macht euren Pool lebendig und baut einen echten Datenvorteil auf. Gem positioniert genau Re-Engagement als Stärke, was zeigt, dass dieser Bereich kommerziell wichtig ist. Ihr könnt ihn deutlich intelligenter bauen als klassische CRM-Reengagement-Listen.  
+
+4. Shadow Demand Engine
+
+Sehr stark für Umsatz.
+
+Nicht warten, bis Firmen posten. Erkennen, wer bald suchen wird.
+
+Signale:
+	•	Funding
+	•	Produktlaunch
+	•	neue Führungskraft
+	•	Teamwachstum
+	•	Stack-Wechsel
+	•	Hiring in Nebenrollen
+	•	hohe Abwanderung
+	•	auffällige Karriere-Seiten-Aktivität
+
+Dann verkauft ihr nicht Reaktion, sondern Antizipation.
+
+5. Deal Prioritization Layer
+
+Nicht jeder gute Match ist gleich wertvoll.
+
+ROS X sollte priorisieren nach:
+	•	expected fee
+	•	close probability
+	•	speed to close
+	•	strategic value
+	•	referral upside
+	•	follow-on roles
+	•	data value
+	•	client quality
+
+Dann arbeitet ihr nicht nur an „coolen Fällen“, sondern an den wirtschaftlich besten Zügen.
+
+⸻
+
+Deep-Research-Architektur: so würde ich es bauen
+
+Layer A — Evidence Layer
+
+Alle Empfehlungen brauchen harte Signale.
+
+Inputs:
+	•	candidate signals
+	•	role signals
+	•	company signals
+	•	market signals
+	•	event history
+	•	outreach/outcome history
+
+Jeder Score bekommt:
+	•	score
+	•	confidence
+	•	evidenceCount
+	•	missingSignals[]
+	•	counterEvidence[]
+
+So bleibt das System erklärbar, was im Hiring-Kontext nicht nur produktseitig, sondern auch regulatorisch sinnvoll ist.  
+
+Layer B — Opportunity Objects
+
+ROS X sollte intern nicht nur Kandidaten und Jobs speichern, sondern Opportunity Objects.
+
+Ein Opportunity Object =
+candidateId + jobId + companyId + timingWindow + channel + hook
+
+Mit Feldern:
+	•	candidate quality
+	•	state readiness
+	•	company close quality
+	•	match score
+	•	expected fee
+	•	expected value
+	•	best hook
+	•	best channel
+	•	confidence
+	•	decision sentence
+
+Damit wird alles später auswertbar.
+
+Layer C — Decision Memory
+
+Jede wichtige Entscheidung als Event.
+
+Nicht nur:
+	•	imported
+	•	staged
+	•	promoted
+	•	parked
+	•	rejected
+	•	contacted
+	•	replied
+	•	booked
+	•	placed
+
+Sondern auch:
+	•	router_recommended
+	•	router_ignored
+	•	company_rejected
+	•	candidate_declined
+	•	timing_window_closed
+	•	hook_changed
+	•	channel_changed
+	•	reengaged
+	•	lost_to_market
+
+Das ist der Rohstoff für echtes Lernen.
+
+Layer D — Closed-Loop Learning
+
+Das System lernt nicht nur global, sondern:
+	•	pro Template
+	•	pro Kandidatentyp
+	•	pro Hook
+	•	pro Kanal
+	•	pro Rolle
+	•	pro Firma
+	•	pro Region
+	•	pro Marktsegment
+
+Fragen, die ROS X dann beantworten soll:
+	•	Welcher Hook funktioniert bei Underutilized Freelancers in DACH?
+	•	Welche Firmen closen Silent High Performers wirklich?
+	•	Welche Jobtypen erzeugen hohe Match Scores, aber schwache Bookings?
+	•	Welche Kanäle funktionieren bei Poland/Portugal Nearshore am besten?
+	•	Welche Template-Logik bringt viele Imports, aber wenig Placements?
+
+Layer E — Human-in-the-Loop Guardrails
+
+Wichtig für Qualität und Compliance:
+
+Jede High-Impact-Empfehlung muss:
+	•	erklärbar sein
+	•	reviewbar sein
+	•	overridebar sein
+	•	versioniert sein
+
+Speichern:
+	•	decisionSource = system_default | template_override | operator_override
+	•	scoreVersion
+	•	templateVersion
+	•	explanationVersion
+
+Das ist extrem wertvoll für spätere Fehlersuche und Vertrauen.
+
+⸻
+
+Die drei stärksten neuen Scoring-Konzepte
+
+1. Opportunity Score
+
+Nicht nur Candidate Score.
+
+OpportunityScore =
+  MatchFit * 0.28 +
+  TimingReadiness * 0.22 +
+  CloseProbability * 0.20 +
+  CompanyQuality * 0.12 +
+  Reachability * 0.10 +
+  StrategicValue * 0.08
+
+2. Expected Value Score
+
+Der eigentliche Business-Score.
+
+ExpectedValue =
+  EstimatedFee * CloseProbability * ConfidenceAdjustment
+
+3. Window Decay Score
+
+Weil Timing nicht statisch ist.
+
+WindowValue(t) =
+  CurrentOpportunityScore * e^(-decayRate * days)
+
+Damit sagt ROS X:
+	•	heute 4.2k EV
+	•	in 48h nur noch 3.1k
+	•	in 7 Tagen 1.7k
+
+Das ist brutal stark für Priorisierung.
+
+⸻
+
+Das stärkste neue Interface-Feature
+
+Today’s Top 5 Opportunities
+
+Nicht mehr nur:
+	•	Kandidatenfeed
+	•	Jobliste
+	•	Pipeline
+
+Sondern eine Seite:
+
+Today’s Top Opportunities
+
+Für jeden Eintrag:
+	•	Kandidat
+	•	Firma
+	•	Rolle
+	•	Opportunity Score
+	•	Expected Value
+	•	Confidence
+	•	Best Hook
+	•	Best Channel
+	•	Why now
+	•	Counter-evidence
+	•	One-click action
+
+Das wäre aus meiner Sicht das wichtigste Interface überhaupt.
+
+⸻
+
+Der klügste nächste Replit-Prompt
+
+Hier ist die Version, die ich Replit als Nächstes geben würde:
+
+⸻
+
+ROS X — Opportunity Router Build Phase
+
+Goal:
+Build the next core intelligence layer of ROS X: an Opportunity Router that ranks candidate-job-company opportunities by expected value, timing, close probability, and confidence, then outputs the best actions for today.
+
+Existing stack
+
+TypeScript + Express + Drizzle ORM + PostgreSQL + React + Vite
+
+Existing entities
+	•	candidates
+	•	outcomes
+	•	candidate events
+	•	jobs
+	•	candidate_job_matches
+	•	role templates
+	•	outreach / github-search / intel routes
+
+⸻
+
+PHASE 1 — Data Model
+
+1. Create opportunities table
+
+export const opportunityActionEnum = pgEnum("opportunity_action", [
+  "contact_now",
+  "warm_up_first",
+  "wait_for_trigger",
+  "park",
+  "not_worth_pursuing",
+]);
+
+export const decisionSourceEnum = pgEnum("decision_source", [
+  "system_default",
+  "template_override",
+  "operator_override",
+]);
+
+export const confidenceEnum = pgEnum("confidence_level", [
+  "low",
+  "medium",
+  "high",
+]);
+
+export const opportunitiesTable = pgTable("opportunities", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull().references(() => candidatesTable.id, { onDelete: "cascade" }),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id, { onDelete: "cascade" }),
+  company: text("company").notNull(),
+  hookType: text("hook_type"),
+  channel: text("channel"),
+  candidateQualityScore: real("candidate_quality_score").notNull().default(0),
+  matchFitScore: real("match_fit_score").notNull().default(0),
+  timingReadinessScore: real("timing_readiness_score").notNull().default(0),
+  reachabilityScore: real("reachability_score").notNull().default(0),
+  companyQualityScore: real("company_quality_score").notNull().default(0),
+  closeProbabilityScore: real("close_probability_score").notNull().default(0),
+  strategicValueScore: real("strategic_value_score").notNull().default(0),
+  opportunityScore: real("opportunity_score").notNull().default(0),
+  estimatedFee: integer("estimated_fee"),
+  expectedValue: real("expected_value").notNull().default(0),
+  confidenceLevel: confidenceEnum("confidence_level").notNull().default("medium"),
+  evidenceCount: integer("evidence_count").notNull().default(0),
+  missingSignals: text("missing_signals").array().notNull().default([]),
+  whyNow: text("why_now").array().notNull().default([]),
+  counterEvidence: text("counter_evidence").array().notNull().default([]),
+  decisionSentence: text("decision_sentence"),
+  recommendedAction: opportunityActionEnum("recommended_action").notNull().default("warm_up_first"),
+  decisionSource: decisionSourceEnum("decision_source").notNull().default("system_default"),
+  scoreVersion: text("score_version").notNull().default("v1"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+Use upsert semantics for the same (candidateId, jobId, company, hookType, channel) if practical.
+
+⸻
+
+PHASE 2 — Company Truth Layer
+
+2. Create company_truth table
+
+Store:
+	•	company
+	•	responseSpeedScore
+	•	offerAcceptanceScore
+	•	processQualityScore
+	•	roleClarityScore
+	•	candidateDropoffRisk
+	•	freelancerFitScore
+	•	silentHighPerformerFitScore
+	•	underutilizedFreelancerFitScore
+	•	averageTimeToDecision
+	•	notes
+	•	createdAt
+	•	updatedAt
+
+If real company data is missing, initialize sensible defaults and improve later from outcomes.
+
+⸻
+
+PHASE 3 — Scoring Logic
+
+3. Build computeOpportunityScores(candidate, job, companyTruth)
+
+Compute:
+
+opportunityScore =
+  matchFitScore * 0.28 +
+  timingReadinessScore * 0.22 +
+  closeProbabilityScore * 0.20 +
+  companyQualityScore * 0.12 +
+  reachabilityScore * 0.10 +
+  strategicValueScore * 0.08
+
+Also compute:
+
+expectedValue = estimatedFee * closeProbabilityScore * confidenceAdjustment
+
+Where confidenceAdjustment:
+	•	low = 0.65
+	•	medium = 0.85
+	•	high = 1.0
+
+4. Confidence Model
+
+Return:
+	•	confidenceLevel
+	•	evidenceCount
+	•	missingSignals[]
+
+Increase confidence if:
+	•	explicit stack overlap exists
+	•	contactability is real
+	•	candidate state has strong evidence
+	•	location is known
+	•	company truth has enough history
+	•	template recommendation matches observed outcomes
+
+Decrease confidence if:
+	•	many fields inferred
+	•	no contact signal
+	•	role salary unknown
+	•	company truth sparse
+	•	weak timing evidence
+
+5. Decision Sentence
+
+Generate one sharp sentence, e.g.:
+	•	“Strong stack fit, open timing window, and direct reachability — contact now.”
+	•	“Good role fit, but weak switch evidence and limited contactability — warm up first.”
+	•	“Strong candidate, but wrong company for this profile and poor process quality — avoid for now.”
+
+6. Counter-Evidence
+
+Always produce counter-evidence:
+	•	no switch signal
+	•	no direct contact
+	•	likely too senior
+	•	geo mismatch
+	•	unclear salary fit
+	•	weak company process
+	•	low confidence
+
+⸻
+
+PHASE 4 — Reanimation Engine
+
+7. Create reengagement_rules
+
+Track:
+	•	candidate archetype
+	•	outcome history
+	•	ideal delay days
+	•	ideal hook
+	•	ideal channel
+	•	reengagement trigger type
+
+8. Build reanimation suggestions
+
+For each candidate in parked / not_now / no_reply pools, calculate:
+	•	reengage now?
+	•	suggested hook
+	•	suggested channel
+	•	reason
+	•	confidence
+
+Examples:
+	•	new similar job opened
+	•	timing window improved
+	•	last message too early
+	•	different channel now better
+	•	market pressure increased
+
+⸻
+
+PHASE 5 — Routes
+
+9. Add routes
+	•	GET /api/opportunities
+	•	POST /api/jobs/:id/opportunities
+	•	GET /api/opportunities/today
+	•	GET /api/companies/truth
+	•	POST /api/candidates/:id/reanimate
+	•	GET /api/reengagement/suggestions
+
+10. Today endpoint
+
+Return top opportunities ranked by:
+	•	expectedValue
+	•	opportunityScore
+	•	confidence
+
+⸻
+
+PHASE 6 — UI
+
+11. Add page /opportunities
+
+Main sections:
+	•	Today’s Top 5 Opportunities
+	•	Opportunity Feed
+	•	Reengage Now
+	•	Weakest Deals
+	•	Highest EV Deals
+
+12. Opportunity Card
+
+Show:
+	•	candidate
+	•	job
+	•	company
+	•	opportunity score
+	•	expected value
+	•	confidence
+	•	best hook
+	•	best channel
+	•	why now
+	•	counter-evidence
+	•	decision sentence
+	•	CTA button
+
+13. Company Truth page or panel
+
+Show:
+	•	fastest companies
+	•	best companies for silent high performers
+	•	best freelancer-fit companies
+	•	companies with slow processes
+	•	companies with high candidate dropoff
+
+14. Reengagement panel
+
+Show:
+	•	candidate
+	•	previous outcome
+	•	new trigger
+	•	recommended next message angle
+	•	channel
+	•	urgency
+
+⸻
+
+PHASE 7 — Learning
+
+15. Closed-loop attribution
+
+Whenever an opportunity is acted on, log:
+	•	opportunityId
+	•	hook used
+	•	channel used
+	•	decision source
+	•	outcome
+	•	company
+	•	job
+	•	timestamp
+
+16. Intel upgrades
+
+Add:
+	•	top EV opportunities
+	•	best-performing company types
+	•	best hook by archetype × company type
+	•	reengagement conversion
+	•	company truth leaderboard
+
+⸻
+
+Constraints
+	1.	Do not break existing routes or tables.
+	2.	Build schema first, then routes, then UI.
+	3.	Prefer explainability over fancy UI.
+	4.	All recommendations must remain human-reviewable.
+	5.	Never allow template override to blindly replace real evidence.
+	6.	Surface confidence and counter-evidence everywhere.
+
+Priority:
+Decision quality > explainability > learning > UI polish.
+
+⸻
+
+Meine harte strategische Empfehlung
+
+Wenn ihr das baut, ist ROS X nicht mehr nur:
+	•	Kandidatenfinder
+	•	Feed
+	•	Pipeline
+	•	Matchtool
+
+sondern:
+
+ein System, das sagt:
+
+„Das sind heute die 3 wertvollsten Recruiting-Züge.“
+
+Das ist die Stufe, auf der ihr wirklich schneller Geld machen könnt.
+
+Der nächste sinnvolle Schritt danach wäre dann:
+	1.	Shadow Demand Engine
+	2.	Company Truth Verfeinerung
+	3.	Reanimation Automation
+	4.	Talent Graph / referral graph
+
+Der klügste erste Zug jetzt ist aber ganz klar:
+
+Opportunity Router.
+
+Wenn du willst, mache ich dir als Nächstes noch eine noch härtere, kürzere Replit-Agent-Version, damit Replit weniger interpretiert und präziser baut.

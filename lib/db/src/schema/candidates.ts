@@ -1,4 +1,4 @@
-import { pgTable, serial, text, real, integer, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, real, integer, timestamp, pgEnum, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -131,6 +131,36 @@ export const outcomesTable = pgTable("outcomes", {
   templateScoreDelta: integer("template_score_delta"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const eventTypeEnum = pgEnum("event_type", [
+  "imported",
+  "promoted",
+  "parked",
+  "rejected",
+  "state_changed",
+  "outcome_logged",
+  "contacted",
+  "note_updated",
+]);
+
+export const candidateEventsTable = pgTable("candidate_events", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull().references(() => candidatesTable.id, { onDelete: "cascade" }),
+  eventType: eventTypeEnum("event_type").notNull(),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status"),
+  reason: text("reason"),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const insertCandidateEventSchema = createInsertSchema(candidateEventsTable).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type CandidateEvent = typeof candidateEventsTable.$inferSelect;
+export type InsertCandidateEvent = z.infer<typeof insertCandidateEventSchema>;
 
 export const insertCandidateSchema = createInsertSchema(candidatesTable).omit({
   id: true,

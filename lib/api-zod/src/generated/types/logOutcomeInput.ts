@@ -5,9 +5,8 @@
  * ROS X Recruiting Intelligence API
  * OpenAPI spec version: 0.2.0
  */
+import type { LogOutcomeInputDecisionSource } from "./logOutcomeInputDecisionSource";
 import type { LogOutcomeInputOutcomeType } from "./logOutcomeInputOutcomeType";
-
-export type LogOutcomeInputDecisionSource = "system_default" | "template_override" | "operator_override";
 
 export interface LogOutcomeInput {
   outcomeType: LogOutcomeInputOutcomeType;
@@ -18,6 +17,6 @@ export interface LogOutcomeInput {
   querySource?: string | null;
   /** The role template used during this outreach */
   roleTemplateId?: number | null;
-  /** Operator-controlled decision source attribution */
-  decisionSource?: LogOutcomeInputDecisionSource | null;
+  /** Operator override for how the hook/channel decision was made. Inferred automatically if not provided. */
+  decisionSource?: LogOutcomeInputDecisionSource;
 }

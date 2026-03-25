@@ -166,6 +166,33 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /candidates/{id}/timeline:
+    get:
+      operationId: getCandidateTimeline
+      tags: [candidates]
+      summary: Get the event timeline for a candidate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of candidate events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CandidateEvent"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /candidates/{id}/outcomes:
     post:
       operationId: logOutcome
@@ -349,6 +376,42 @@ components:
           type: string
       required:
         - error
+
+    CandidateEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        candidateId:
+          type: integer
+        eventType:
+          type: string
+          enum: [imported, promoted, parked, rejected, state_changed, outcome_logged, contacted, note_updated]
+        fromStatus:
+          type: string
+          nullable: true
+        toStatus:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        metadata:
+          type: object
+          nullable: true
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - candidateId
+        - eventType
+        - fromStatus
+        - toStatus
+        - reason
+        - metadata
+        - createdAt
 
     Candidate:
       type: object
@@ -580,6 +643,10 @@ components:
         feedStatus:
           type: string
           enum: [staged, active, parked, rejected]
+        reason:
+          type: string
+          nullable: true
+          description: Optional reason for parking or rejecting
       required:
         - feedStatus
 

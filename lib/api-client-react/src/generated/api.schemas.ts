@@ -13,6 +13,33 @@ export interface ErrorResponse {
   error: string;
 }
 
+export type CandidateEventEventType =
+  (typeof CandidateEventEventType)[keyof typeof CandidateEventEventType];
+
+export const CandidateEventEventType = {
+  imported: "imported",
+  promoted: "promoted",
+  parked: "parked",
+  rejected: "rejected",
+  state_changed: "state_changed",
+  outcome_logged: "outcome_logged",
+  contacted: "contacted",
+  note_updated: "note_updated",
+} as const;
+
+export type CandidateEventMetadata = { [key: string]: unknown } | null;
+
+export interface CandidateEvent {
+  id: number;
+  candidateId: number;
+  eventType: CandidateEventEventType;
+  fromStatus: string | null;
+  toStatus: string | null;
+  reason: string | null;
+  metadata: CandidateEventMetadata;
+  createdAt: string;
+}
+
 export type CandidateCandidateType =
   (typeof CandidateCandidateType)[keyof typeof CandidateCandidateType];
 
@@ -120,7 +147,7 @@ export interface Candidate {
   importedWithRoleTemplateId?: number | null;
   /** Net qualification score change applied by role template scoring adjustments */
   templateScoreDelta?: number | null;
-  /** Per-signal reasons for template score adjustments */
+  /** Per-signal reasons for template score adjustments (must-have match/miss, nice-to-have, location) */
   templateScoreReasons?: string[] | null;
   createdAt: string;
   updatedAt: string;
@@ -182,6 +209,8 @@ export const UpdateCandidateStatusInputFeedStatus = {
 
 export interface UpdateCandidateStatusInput {
   feedStatus: UpdateCandidateStatusInputFeedStatus;
+  /** Optional reason for parking or rejecting */
+  reason?: string | null;
 }
 
 export type UpdateCandidateInputState =
@@ -223,6 +252,19 @@ export const LogOutcomeInputOutcomeType = {
   rejected_by_candidate: "rejected_by_candidate",
 } as const;
 
+/**
+ * Operator override for how the hook/channel decision was made. Inferred automatically if not provided.
+ */
+export type LogOutcomeInputDecisionSource =
+  | (typeof LogOutcomeInputDecisionSource)[keyof typeof LogOutcomeInputDecisionSource]
+  | null;
+
+export const LogOutcomeInputDecisionSource = {
+  system_default: "system_default",
+  template_override: "template_override",
+  operator_override: "operator_override",
+} as const;
+
 export interface LogOutcomeInput {
   outcomeType: LogOutcomeInputOutcomeType;
   channel?: string | null;
@@ -233,7 +275,7 @@ export interface LogOutcomeInput {
   /** The role template used during this outreach */
   roleTemplateId?: number | null;
   /** Operator override for how the hook/channel decision was made. Inferred automatically if not provided. */
-  decisionSource?: "system_default" | "template_override" | "operator_override" | null;
+  decisionSource?: LogOutcomeInputDecisionSource;
 }
 
 export type OutcomeOutcomeType =
