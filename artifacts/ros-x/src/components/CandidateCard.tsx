@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert, PauseCircle, XCircle, ChevronDown, ChevronUp, GitBranch, TrendingUp, Shield, MessageCircle, Brain, Ghost } from "lucide-react";
+import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert, PauseCircle, XCircle, ChevronDown, ChevronUp, GitBranch, TrendingUp, Shield, MessageCircle, Brain, Ghost, RefreshCw, ChevronRight } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
 import type { Candidate } from "@workspace/api-client-react";
@@ -268,8 +268,8 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
             />
           </div>
 
-          <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start gap-4 md:w-48 shrink-0">
-            <div className="text-center md:text-right">
+          <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start gap-4 md:w-52 shrink-0">
+            <div className="text-center md:text-right w-full">
               <div className="text-xs text-muted-foreground font-medium tracking-wider mb-1 flex items-center md:justify-end gap-1">
                 <Zap className="w-3 h-3 text-primary" /> PLACEMENT ENERGY
               </div>
@@ -279,6 +279,27 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
               <div className={clsx("mt-2 inline-flex px-3 py-1 rounded-full border text-xs font-bold tracking-widest", priorityColor)}>
                 {priorityLabel}
               </div>
+
+              {(candidate.replyProb != null || candidate.interestProb != null || candidate.placementProb != null) && (
+                <div className="mt-3 w-full space-y-1.5">
+                  {[
+                    { label: "Reply", value: candidate.replyProb, color: "#14d870" },
+                    { label: "Interest", value: candidate.interestProb, color: "#e8c030" },
+                    { label: "Placement", value: candidate.placementProb, color: "#6480ff" },
+                  ].map(({ label, value, color }) => value != null ? (
+                    <div key={label} className="flex items-center gap-1.5">
+                      <span className="text-[9px] font-mono text-muted-foreground w-14 text-left shrink-0">{label}</span>
+                      <div className="flex-1 h-1 rounded-full bg-secondary">
+                        <div className="h-1 rounded-full transition-all duration-500" style={{ width: `${Math.min(value, 100)}%`, background: color }} />
+                      </div>
+                      <span className="text-[10px] font-mono w-5 text-right" style={{ color }}>{value}</span>
+                    </div>
+                  ) : null)}
+                  <div className="text-[9px] text-muted-foreground/50 font-mono text-right">
+                    25% · 35% · 40%
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-2 w-full max-w-[140px] text-right mt-2">

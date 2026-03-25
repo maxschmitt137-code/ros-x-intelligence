@@ -165,6 +165,12 @@ export interface Candidate {
   ghostingRiskScore?: number | null;
   /** When ghosting risk was last calculated */
   ghostingRiskCalculatedAt?: string | null;
+  /** Reply probability 0-100 (3-layer PE model) */
+  replyProb?: number | null;
+  /** Interest probability 0-100 (3-layer PE model) */
+  interestProb?: number | null;
+  /** Placement probability 0-100 (3-layer PE model) */
+  placementProb?: number | null;
   createdAt: string;
   updatedAt: string;
   lastOutcomeType?: string | null;

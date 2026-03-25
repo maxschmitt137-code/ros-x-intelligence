@@ -114,11 +114,12 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with p
 - Token limit: 1024 (`max_completion_tokens`) for outreach generation (faster, under 5s)
 
 ### Database
-- `candidates` table: all scoring fields, state, stack, type, hookType, bestChannel, switchReason
+- `candidates` table: all scoring fields, state, stack, type, hookType, bestChannel, switchReason; now includes `reply_prob`, `interest_prob`, `placement_prob` (3-layer PE v2 scores, 0–100 integers)
 - `outcomes` table: outcome logging with hook/channel tracking
 - `opportunities` table: opportunity scores (matchFit, timing, closeProb, companyQuality, reachability, strategic, opportunityScore), expectedValue, confidenceLevel, evidenceCount, missingSignals, whyNow, counterEvidence, decisionSentence, recommendedAction — unique on (candidateId, company, hookType, channel)
 - `company_truth` table: per-company behavioral signals — responseSpeedScore, offerAcceptanceScore, processQualityScore, roleClarityScore, candidateDropoffRisk, freelancerFitScore, silentHighPerformerFitScore, underutilizedFreelancerFitScore, averageTimeToDecision
 - `reengagement_suggestions` table: generated reengagement suggestions with suggestedHook, suggestedChannel, triggerReason, urgencyLevel, confidenceLevel, isActed
+- `scoring_events` table: immutable scoring event log — candidateId, roleId, scoredAt, replyProb, interestProb, placementProb, peScore, signalsSnapshot (JSON), weightConfigVersion — foundation for future model evaluation
 
 ### Seed Data
 Run `pnpm --filter @workspace/scripts run seed-ros-x` to seed 10 demo candidates (skips if already seeded).

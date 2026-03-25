@@ -1,4 +1,4 @@
-import { pgTable, serial, text, real, integer, timestamp, pgEnum, jsonb, boolean } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, real, integer, timestamp, pgEnum, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -121,6 +121,11 @@ export const candidatesTable = pgTable("candidates", {
   // Ghosting Risk Engine
   ghostingRiskScore: real("ghosting_risk_score"),         // 0–100
   ghostingRiskCalculatedAt: timestamp("ghosting_risk_calculated_at", { withTimezone: true }),
+
+  // 3-Layer PE Scoring v2
+  replyProb: real("reply_prob"),           // 0–100: likelihood of reply to outreach
+  interestProb: real("interest_prob"),     // 0–100: likelihood of positive interest after reply
+  placementProb: real("placement_prob"),   // 0–100: likelihood of actual placement
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -276,6 +281,27 @@ export const insertKnowledgeEntrySchema = createInsertSchema(knowledgeEntriesTab
 
 export type KnowledgeEntry = typeof knowledgeEntriesTable.$inferSelect;
 export type InsertKnowledgeEntry = z.infer<typeof insertKnowledgeEntrySchema>;
+
+export const scoringEventsTable = pgTable("scoring_events", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull().references(() => candidatesTable.id, { onDelete: "cascade" }),
+  roleId: integer("role_id"),
+  scoredAt: timestamp("scored_at", { withTimezone: true }).notNull().defaultNow(),
+  replyProb: real("reply_prob").notNull(),
+  interestProb: real("interest_prob").notNull(),
+  placementProb: real("placement_prob").notNull(),
+  peScore: real("pe_score").notNull(),
+  signalsSnapshot: jsonb("signals_snapshot").notNull().default({}),
+  weightConfigVersion: text("weight_config_version").notNull().default("v2.0"),
+});
+
+export const insertScoringEventSchema = createInsertSchema(scoringEventsTable).omit({
+  id: true,
+  scoredAt: true,
+});
+
+export type ScoringEvent = typeof scoringEventsTable.$inferSelect;
+export type InsertScoringEvent = z.infer<typeof insertScoringEventSchema>;
 
 export type Candidate = typeof candidatesTable.$inferSelect;
 export type InsertCandidate = z.infer<typeof insertCandidateSchema>;

@@ -70,6 +70,12 @@ export interface Candidate {
   templateScoreDelta?: number | null;
   /** Per-signal reasons for template score adjustments (must-have match/miss, nice-to-have, location) */
   templateScoreReasons?: string[] | null;
+  /** Reply probability 0-100 (3-layer PE model) */
+  replyProb?: number | null;
+  /** Interest probability 0-100 (3-layer PE model) */
+  interestProb?: number | null;
+  /** Placement probability 0-100 (3-layer PE model) */
+  placementProb?: number | null;
   createdAt: Date;
   updatedAt: Date;
   lastOutcomeType?: string | null;

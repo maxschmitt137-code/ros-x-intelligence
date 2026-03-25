@@ -7,6 +7,7 @@ import {
   opportunitiesTable,
   knowledgeEntriesTable,
   ghostingSignalsTable,
+  scoringEventsTable,
 } from "@workspace/db/schema";
 import {
   CreateCandidateBody,
@@ -32,6 +33,11 @@ import {
   getSignalDescription,
   type CandidateActivityHistory,
 } from "../lib/ghosting-risk-engine.js";
+import {
+  scoreCandidateLayers,
+  WEIGHT_CONFIG_VERSION,
+  type CompanySignals,
+} from "../lib/placement-energy-v2.js";
 
 const VALID_FEED_STATUSES = ["staged", "active", "parked", "rejected"] as const;
 type FeedStatusValue = typeof VALID_FEED_STATUSES[number];
@@ -47,6 +53,32 @@ function computePlacementEnergy(alpha: number, sw: number, contact: number, stat
   const identityGap = Math.max(0, alpha - (alpha * 0.7));
   const timing = stateMultiplier;
   return Math.min(Math.round((identityGap + sw * 0.5 + contact * 0.3) * timing * 100), 100);
+}
+
+async function runAndLogLayeredScoring(
+  candidate: typeof candidatesTable.$inferSelect,
+  roleId?: number,
+  companySignals?: CompanySignals
+): Promise<{ replyProb: number; interestProb: number; placementProb: number; peScore: number }> {
+  const scored = scoreCandidateLayers({ candidate, role: roleId ? { id: roleId } : undefined, companySignals });
+
+  await db.insert(scoringEventsTable).values({
+    candidateId: candidate.id,
+    roleId: roleId ?? null,
+    replyProb: scored.replyProb,
+    interestProb: scored.interestProb,
+    placementProb: scored.placementProb,
+    peScore: scored.peScore,
+    signalsSnapshot: scored.signalsSnapshot as Record<string, unknown>,
+    weightConfigVersion: WEIGHT_CONFIG_VERSION,
+  });
+
+  return {
+    replyProb: scored.replyProb,
+    interestProb: scored.interestProb,
+    placementProb: scored.placementProb,
+    peScore: scored.peScore,
+  };
 }
 
 async function logEvent(
@@ -174,6 +206,9 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
     clusterIds: c.clusterIds ?? null,
     ghostingRiskScore: c.ghostingRiskScore ?? null,
     ghostingRiskCalculatedAt: c.ghostingRiskCalculatedAt ? c.ghostingRiskCalculatedAt.toISOString() : null,
+    replyProb: c.replyProb ?? null,
+    interestProb: c.interestProb ?? null,
+    placementProb: c.placementProb ?? null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
     lastOutcomeType: lastOutcomeType ?? null,
@@ -372,6 +407,19 @@ router.post("/", async (req, res) => {
     metadata: { role: created!.role, candidateType: created!.candidateType },
   });
 
+  setImmediate(async () => {
+    try {
+      const layered = await runAndLogLayeredScoring(created!);
+      await db.update(candidatesTable).set({
+        replyProb: layered.replyProb,
+        interestProb: layered.interestProb,
+        placementProb: layered.placementProb,
+        placementEnergy: layered.peScore,
+        updatedAt: new Date(),
+      }).where(eq(candidatesTable.id, created!.id));
+    } catch (_) {}
+  });
+
   res.status(201).json(candidateToResponse(created!, null, 0));
 });
 
@@ -506,6 +554,40 @@ router.delete("/:id", async (req, res) => {
   }
   await db.delete(candidatesTable).where(eq(candidatesTable.id, id));
   res.status(204).send();
+});
+
+router.post("/:id/rescore", async (req, res) => {
+  const id = parseInt(req.params.id ?? "");
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid ID" });
+    return;
+  }
+
+  const [candidate] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, id));
+  if (!candidate) {
+    res.status(404).json({ error: "Candidate not found" });
+    return;
+  }
+
+  const layered = await runAndLogLayeredScoring(candidate);
+
+  const [updated] = await db.update(candidatesTable).set({
+    replyProb: layered.replyProb,
+    interestProb: layered.interestProb,
+    placementProb: layered.placementProb,
+    placementEnergy: layered.peScore,
+    updatedAt: new Date(),
+  }).where(eq(candidatesTable.id, id)).returning();
+
+  const outcomes = await db.select().from(outcomesTable).where(eq(outcomesTable.candidateId, id)).orderBy(desc(outcomesTable.createdAt));
+  res.json({
+    ...candidateToResponse(updated!, outcomes[0]?.outcomeType ?? null, outcomes.length),
+    rescored: true,
+    replyProb: layered.replyProb,
+    interestProb: layered.interestProb,
+    placementProb: layered.placementProb,
+    peScore: layered.peScore,
+  });
 });
 
 router.post("/:id/outcomes", async (req, res) => {

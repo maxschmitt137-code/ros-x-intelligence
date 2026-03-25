@@ -3,7 +3,7 @@ import { useParams, useLocation } from "wouter";
 import { Layout } from "@/components/Layout";
 import { MessageModal } from "@/components/MessageModal";
 import { useGetCandidate, useGetCandidateTimeline } from "@workspace/api-client-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -29,6 +29,10 @@ import {
   ChevronDown,
   ChevronUp,
   Lightbulb,
+  RefreshCw,
+  MessageSquare,
+  Heart,
+  Award,
 } from "lucide-react";
 
 type TabId = "overview" | "timeline" | "opportunities" | "outreach";
@@ -217,20 +221,31 @@ function ScoreAxis({
   );
 }
 
-function PlacementEnergyBar({ value }: { value: number }) {
-  const color = value >= 70 ? "bg-success" : value >= 45 ? "bg-warning" : "bg-destructive";
-  const textColor = value >= 70 ? "text-success" : value >= 45 ? "text-warning" : "text-destructive";
+function PELayerBar({
+  label,
+  value,
+  color,
+  icon,
+}: {
+  label: string;
+  value: number;
+  color: string;
+  icon: React.ReactNode;
+}) {
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-          <Zap className="w-3.5 h-3.5 text-primary" />
-          Placement Energy
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground flex items-center gap-1.5">
+          {icon}
+          {label}
         </span>
-        <span className={clsx("text-3xl font-display font-bold", textColor)}>{value}</span>
+        <span className="font-mono font-bold" style={{ color }}>{value}%</span>
       </div>
-      <div className="h-3 bg-secondary/50 rounded-full overflow-hidden">
-        <div className={clsx("h-full rounded-full transition-all", color)} style={{ width: `${value}%` }} />
+      <div className="h-2 bg-secondary/50 rounded-full overflow-hidden">
+        <div
+          className="h-full rounded-full transition-all duration-500"
+          style={{ width: `${Math.min(value, 100)}%`, background: color }}
+        />
       </div>
     </div>
   );
@@ -302,6 +317,9 @@ export default function CandidateProfile() {
   const [, navigate] = useLocation();
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [showMessage, setShowMessage] = useState(false);
+  const [showWhyScore, setShowWhyScore] = useState(false);
+  const [rescoring, setRescoring] = useState(false);
+  const queryClient = useQueryClient();
 
   const candidateId = parseInt(params.id ?? "");
 
@@ -518,9 +536,108 @@ export default function CandidateProfile() {
         {activeTab === "overview" && (
           <div className="space-y-6">
             <div className="glass-panel rounded-2xl p-6 space-y-6">
-              <h2 className="text-sm font-mono uppercase text-muted-foreground tracking-wider">Scoring</h2>
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-mono uppercase text-muted-foreground tracking-wider">Scoring</h2>
+                <button
+                  onClick={async () => {
+                    setRescoring(true);
+                    try {
+                      await fetch(`${import.meta.env.BASE_URL}api/candidates/${candidateId}/rescore`, { method: "POST" });
+                      await queryClient.invalidateQueries({ queryKey: [`/api/candidates/${candidateId}`] });
+                    } catch (_) {}
+                    setRescoring(false);
+                  }}
+                  disabled={rescoring}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary/50 hover:bg-secondary border border-border/40 text-xs text-muted-foreground hover:text-white transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw className={clsx("w-3 h-3", rescoring && "animate-spin")} />
+                  Rescore
+                </button>
+              </div>
 
-              <PlacementEnergyBar value={candidate.placementEnergy} />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-primary" />
+                    Placement Energy (Composite)
+                  </span>
+                  <span className={clsx(
+                    "text-3xl font-display font-bold",
+                    candidate.placementEnergy >= 70 ? "text-success" :
+                    candidate.placementEnergy >= 45 ? "text-warning" : "text-destructive"
+                  )}>{candidate.placementEnergy}</span>
+                </div>
+                <div className="h-3 bg-secondary/50 rounded-full overflow-hidden">
+                  <div
+                    className={clsx("h-full rounded-full transition-all", candidate.placementEnergy >= 70 ? "bg-success" : candidate.placementEnergy >= 45 ? "bg-warning" : "bg-destructive")}
+                    style={{ width: `${candidate.placementEnergy}%` }}
+                  />
+                </div>
+                <div className="text-[10px] text-muted-foreground/50 font-mono text-right">
+                  Reply×0.25 + Interest×0.35 + Placement×0.40
+                </div>
+              </div>
+
+              {(candidate.replyProb != null || candidate.interestProb != null || candidate.placementProb != null) && (
+                <div className="space-y-3">
+                  <div className="text-xs font-mono uppercase text-muted-foreground tracking-wider">3-Layer Breakdown</div>
+                  {candidate.replyProb != null && (
+                    <PELayerBar label="Reply Probability" value={candidate.replyProb} color="#14d870" icon={<MessageSquare className="w-3.5 h-3.5" />} />
+                  )}
+                  {candidate.interestProb != null && (
+                    <PELayerBar label="Interest Probability" value={candidate.interestProb} color="#e8c030" icon={<Heart className="w-3.5 h-3.5" />} />
+                  )}
+                  {candidate.placementProb != null && (
+                    <PELayerBar label="Placement Probability" value={candidate.placementProb} color="#6480ff" icon={<Award className="w-3.5 h-3.5" />} />
+                  )}
+                  <button
+                    onClick={() => setShowWhyScore(v => !v)}
+                    className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-white transition-colors mt-1"
+                  >
+                    {showWhyScore ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                    Why this score?
+                  </button>
+                  {showWhyScore && (
+                    <div className="p-4 rounded-xl bg-card/50 border border-border/40 space-y-4 text-xs">
+                      <div>
+                        <div className="font-mono text-success mb-1.5 flex items-center gap-1"><MessageSquare className="w-3 h-3" /> Reply layer — key signals</div>
+                        <div className="space-y-1 text-muted-foreground">
+                          <div className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-success shrink-0" />Contactability: {Math.round((candidate.contactability ?? 0) * 100)}% — primary driver of reply likelihood</div>
+                          <div className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-success/60 shrink-0" />Activity spike signals from GitHub momentum and switch probability</div>
+                          <div className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-success/40 shrink-0" />Channel fit: {candidate.bestChannel ?? "unset"}</div>
+                          {(candidate.contactability ?? 0) < 0.4 && (
+                            <div className="flex items-center gap-1.5 text-destructive/80"><span className="w-1.5 h-1.5 rounded-full bg-destructive shrink-0" />Low contactability is dragging reply probability</div>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="font-mono text-warning mb-1.5 flex items-center gap-1"><Heart className="w-3 h-3" /> Interest layer — key signals</div>
+                        <div className="space-y-1 text-muted-foreground">
+                          <div className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />Role fit depth and stack overlap quality</div>
+                          <div className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-warning/60 shrink-0" />Tenure: {candidate.state === "SWITCHING" || candidate.state === "URGENT" ? "In active switch window" : "Switch window timing"}</div>
+                          {candidate.candidateType === "Freelance Contractor" && (
+                            <div className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-warning/40 shrink-0" />Freelance comp gap proxy active</div>
+                          )}
+                          {candidate.state === "STABLE" && (
+                            <div className="flex items-center gap-1.5 text-destructive/80"><span className="w-1.5 h-1.5 rounded-full bg-destructive shrink-0" />Stable state — low urgency signal drags interest score</div>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="font-mono text-primary mb-1.5 flex items-center gap-1"><Award className="w-3 h-3" /> Placement layer — key signals</div>
+                        <div className="space-y-1 text-muted-foreground">
+                          <div className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />Company process speed and offer acceptance signals</div>
+                          <div className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-primary/60 shrink-0" />Candidate passiveness: {candidate.state} — {candidate.state === "STABLE" ? "high resistance" : candidate.state === "SWITCHING" ? "low resistance" : "moderate"}</div>
+                          <div className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-primary/40 shrink-0" />Narrative alignment from bio and switch reason signals</div>
+                          {(candidate.redFlagCount ?? 0) > 0 && (
+                            <div className="flex items-center gap-1.5 text-destructive/80"><span className="w-1.5 h-1.5 rounded-full bg-destructive shrink-0" />{candidate.redFlagCount} red flag(s) — process risk elevated</div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 {candidate.qualificationScore != null && (
