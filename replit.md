@@ -51,20 +51,42 @@ Every package extends `tsconfig.base.json` which sets `composite: true`. The roo
 ## ROS X — Recruiting Intelligence Platform
 
 ### Overview
-ROS X is a full-stack recruiting intelligence system built on the ROS X master document and architecture spec. It features a dark-mode dashboard with 4 tabs: Feed, Pipeline, Scout, Intel.
+ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with 4 tabs: Feed, Pipeline, Scout, Intel.
 
-### Key Concepts (from design docs)
+### Key Concepts
 - **Placement Energy (PE)**: Score 0-100 measuring a candidate's likelihood to move
 - **Outreach Priority**: alpha×0.45 + switch×0.35 + contact×0.20
 - **Candidate States**: STABLE → OPENING → SWITCHING → URGENT
 - **7 Candidate Archetypes**: Active Hunter, Dark Talent, Passive Builder, Freelance Contractor, Upskilling Switcher, Prestige Seeker, Security First
 
+### Live Features
+- **Feed**: Ranked candidates by PE. Daily Brief (top 5 CONTACT NOW / THIS WEEK). Search filter.
+- **AI Outreach Generator**: POST /api/outreach/generate — generates personalised messages per candidate using OpenAI (gpt-5-mini). Adapts to hook type, state, best channel, location (auto German for DE candidates).
+- **GitHub Radar (Scout tab)**: 5 search buckets × 6 queries each. Live search → scoring → one-click import. Custom query support.
+- **Pipeline**: Kanban-style view by state.
+- **Intel**: Aggregated stats from DB.
+
+### API Routes
+- `GET/POST /api/candidates` — CRUD + scoring engine
+- `POST /api/outreach/generate` — AI message generation (OpenAI via Replit AI Integrations)
+- `POST /api/github-search/run` — live GitHub search + scoring
+- `POST /api/github-search/import` — import GitHub profile as candidate
+- `GET /api/github-search/buckets` — list search buckets
+- `GET /api/intel/stats` — aggregated stats
+- `POST /api/outcomes` — log outreach outcome
+
+### AI Integration
+- Uses Replit AI Integrations (OpenAI proxy) — no API key required
+- Env vars: `AI_INTEGRATIONS_OPENAI_BASE_URL`, `AI_INTEGRATIONS_OPENAI_API_KEY`
+- Model: `gpt-5-mini` for outreach generation
+- Token limit: always 8192 (`max_completion_tokens`)
+
 ### Database
-- `candidates` table: all scoring fields, state, stack, type
+- `candidates` table: all scoring fields, state, stack, type, hookType, bestChannel, switchReason
 - `outcomes` table: outcome logging with hook/channel tracking
 
 ### Seed Data
-Run `pnpm --filter @workspace/scripts run seed-ros-x` to seed 10 demo candidates.
+Run `pnpm --filter @workspace/scripts run seed-ros-x` to seed 10 demo candidates (skips if already seeded).
 
 ## Packages
 

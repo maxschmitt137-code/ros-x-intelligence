@@ -90,14 +90,21 @@ Write the outreach message now. Only output the message itself — no preamble, 
   try {
     const completion = await openai.chat.completions.create({
       model: "gpt-5-mini",
-      max_completion_tokens: 512,
+      max_completion_tokens: 8192,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
     });
 
-    const message = completion.choices[0]?.message?.content ?? "";
+    const choice = completion.choices[0];
+    req.log.info({ finish_reason: choice?.finish_reason, content_len: choice?.message?.content?.length }, "openai response");
+
+    const message = choice?.message?.content ?? choice?.message?.refusal ?? "";
+
+    if (!message) {
+      req.log.warn({ choice }, "empty message from openai");
+    }
 
     res.json({
       message,
@@ -108,6 +115,7 @@ Write the outreach message now. Only output the message itself — no preamble, 
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
+    req.log.error({ err }, "outreach generation failed");
     res.status(500).json({ error: msg });
   }
 });
