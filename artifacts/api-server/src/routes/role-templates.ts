@@ -5,6 +5,22 @@ import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
 
+export async function autoSeedBuiltInTemplates(): Promise<void> {
+  try {
+    const existing = await db.select().from(roleTemplatesTable);
+    const existingBuiltIn = existing.filter((t) => t.isBuiltIn === 1);
+    if (existingBuiltIn.length >= BUILT_IN_TEMPLATES.length) return;
+    const toInsert = BUILT_IN_TEMPLATES.filter(
+      (t) => !existingBuiltIn.some((e) => e.name === t.name)
+    ).map((t) => ({ ...t, isBuiltIn: 1 }));
+    if (toInsert.length > 0) {
+      await db.insert(roleTemplatesTable).values(toInsert);
+    }
+  } catch {
+    // Non-fatal: seed failure should not prevent server startup
+  }
+}
+
 const BUILT_IN_TEMPLATES = [
   {
     name: "Senior Fullstack PHP/TS DACH",

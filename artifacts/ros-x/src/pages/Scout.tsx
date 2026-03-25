@@ -323,9 +323,15 @@ function GitHubSearchSection({ onImported }: { onImported: () => void }) {
         {/* Results */}
         {results.length > 0 && (
           <div>
-            <div className="flex items-center gap-2 mb-3">
+            <div className="flex items-center gap-2 mb-3 flex-wrap">
               <span className="text-xs font-mono text-muted-foreground">Query:</span>
               <code className="text-xs text-primary bg-primary/10 px-2 py-0.5 rounded">{lastQuery}</code>
+              {selectedRoleTemplateId && roleTemplates && (
+                <span className="flex items-center gap-1 text-xs font-mono px-2 py-0.5 rounded bg-warning/10 border border-warning/30 text-warning">
+                  <span className="w-1.5 h-1.5 rounded-full bg-warning inline-block" />
+                  {roleTemplates.find(t => t.id === selectedRoleTemplateId)?.name ?? "Template"}
+                </span>
+              )}
               <span className="text-xs text-muted-foreground ml-auto">{results.length} profiles scored</span>
             </div>
             <div className="space-y-3">
