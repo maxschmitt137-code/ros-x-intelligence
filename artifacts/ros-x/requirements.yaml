@@ -1,0 +1,19 @@
+packages:
+  "framer-motion": "Smooth entry animations for intelligence feed cards"
+  "recharts": "Data visualization for the Intel dashboard stats"
+  "react-hook-form": "Form state management for the Scout candidate entry"
+  "@hookform/resolvers": "Zod validation integration for Scout form"
+  "zod": "Schema validation for forms"
+  "clsx": "Utility for constructing className strings"
+  "tailwind-merge": "Utility for merging tailwind classes"
+  "date-fns": "Date formatting for last outreach and timestamps"
+
+images:
+  - path: "artifacts/ros-x/public/images/dashboard-bg.png"
+    description: "Dark, moody, abstract tech background with subtle glowing cyan data nodes and dark navy topographic lines. Very minimal, meant to be used as a low-opacity background for an intelligence dashboard."
+    aspect_ratio: "16:9"
+
+notes:
+  - Using generated React Query hooks from @workspace/api-client-react
+  - Routing via wouter
+  - Defaulting to dark mode for professional tech/intelligence aesthetic

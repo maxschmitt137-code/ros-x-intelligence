@@ -48,7 +48,28 @@ Every package extends `tsconfig.base.json` which sets `composite: true`. The roo
 - `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages that define it
 - `pnpm run typecheck` — runs `tsc --build --emitDeclarationOnly` using project references
 
+## ROS X — Recruiting Intelligence Platform
+
+### Overview
+ROS X is a full-stack recruiting intelligence system built on the ROS X master document and architecture spec. It features a dark-mode dashboard with 4 tabs: Feed, Pipeline, Scout, Intel.
+
+### Key Concepts (from design docs)
+- **Placement Energy (PE)**: Score 0-100 measuring a candidate's likelihood to move
+- **Outreach Priority**: alpha×0.45 + switch×0.35 + contact×0.20
+- **Candidate States**: STABLE → OPENING → SWITCHING → URGENT
+- **7 Candidate Archetypes**: Active Hunter, Dark Talent, Passive Builder, Freelance Contractor, Upskilling Switcher, Prestige Seeker, Security First
+
+### Database
+- `candidates` table: all scoring fields, state, stack, type
+- `outcomes` table: outcome logging with hook/channel tracking
+
+### Seed Data
+Run `pnpm --filter @workspace/scripts run seed-ros-x` to seed 10 demo candidates.
+
 ## Packages
+
+### `artifacts/ros-x` (`@workspace/ros-x`)
+React + Vite frontend. 4 pages: Feed, Pipeline, Scout, Intel. Uses generated React Query hooks from `@workspace/api-client-react`.
 
 ### `artifacts/api-server` (`@workspace/api-server`)
 
