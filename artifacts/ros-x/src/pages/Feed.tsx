@@ -2,33 +2,47 @@ import { useState } from "react";
 import { Layout } from "@/components/Layout";
 import { CandidateCard } from "@/components/CandidateCard";
 import { OutcomeModal } from "@/components/OutcomeModal";
+import { MessageModal } from "@/components/MessageModal";
+import { DailyBrief } from "@/components/DailyBrief";
 import { useListCandidates, type Candidate } from "@workspace/api-client-react";
-import { RefreshCw, Search, Filter } from "lucide-react";
+import { RefreshCw, Search, Filter, Target } from "lucide-react";
 
 export default function Feed() {
-  const { data: candidates, isLoading, isError, refetch, isFetching } = useListCandidates({ tab: 'feed' });
+  const { data: candidates, isLoading, isError, isFetching } = useListCandidates({ tab: 'feed' });
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
+  const [messageCandidate, setMessageCandidate] = useState<Candidate | null>(null);
+  const [search, setSearch] = useState("");
+
+  const filtered = search.trim()
+    ? (candidates ?? []).filter(c =>
+        (c.fullName ?? c.username).toLowerCase().includes(search.toLowerCase()) ||
+        c.location?.toLowerCase().includes(search.toLowerCase()) ||
+        c.role?.toLowerCase().includes(search.toLowerCase()) ||
+        c.stack?.some(s => s.toLowerCase().includes(search.toLowerCase()))
+      )
+    : (candidates ?? []);
 
   return (
     <Layout>
       <div className="max-w-5xl mx-auto space-y-6 pb-20">
         
-        {/* Header Area */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
             <h1 className="text-3xl font-display font-bold text-white mb-2 flex items-center gap-3">
               Intelligence Feed
               {isFetching && <RefreshCw className="w-5 h-5 text-primary animate-spin" />}
             </h1>
-            <p className="text-muted-foreground">Ranked targets based on Placement Energy and switch probability.</p>
+            <p className="text-muted-foreground">Ranked targets by Placement Energy · click Write Message for AI outreach.</p>
           </div>
           
           <div className="flex gap-3">
             <div className="relative group">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors" />
               <input 
-                type="text" 
-                placeholder="Search targets..." 
+                type="text"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search targets…" 
                 className="pl-9 pr-4 py-2 bg-card/50 border border-border/50 rounded-xl text-sm focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-all w-full md:w-64"
               />
             </div>
@@ -38,7 +52,15 @@ export default function Feed() {
           </div>
         </div>
 
-        {/* Content */}
+        {/* Daily Brief — shown when not searching */}
+        {!search && !isLoading && candidates && candidates.length > 0 && (
+          <DailyBrief
+            candidates={candidates}
+            onGenerateMessage={setMessageCandidate}
+            onLogOutcome={setSelectedCandidate}
+          />
+        )}
+
         {isLoading ? (
           <div className="flex flex-col gap-4">
             {[1, 2, 3].map(i => (
@@ -49,20 +71,21 @@ export default function Feed() {
           <div className="p-8 text-center bg-destructive/10 border border-destructive/20 rounded-2xl text-destructive">
             Failed to load intelligence feed. Please try again.
           </div>
-        ) : candidates?.length === 0 ? (
+        ) : filtered.length === 0 ? (
           <div className="p-12 text-center bg-card/30 border border-border/30 rounded-2xl border-dashed">
             <Target className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-50" />
-            <h3 className="text-lg font-medium text-white mb-1">No targets found</h3>
-            <p className="text-muted-foreground">Your feed is currently empty. Add candidates in the Scout tab.</p>
+            <h3 className="text-lg font-medium text-white mb-1">{search ? "No matches" : "No targets found"}</h3>
+            <p className="text-muted-foreground">{search ? "Try a different search term." : "Add candidates in the Scout tab."}</p>
           </div>
         ) : (
           <div className="flex flex-col gap-5">
-            {candidates?.map((candidate, idx) => (
+            {filtered.map((candidate, idx) => (
               <div key={candidate.id} className="animate-slide-up" style={{ animationDelay: `${idx * 0.05}s`, opacity: 0, animationFillMode: 'forwards' }}>
                 <CandidateCard 
                   candidate={candidate} 
                   index={idx}
-                  onLogOutcome={(c) => setSelectedCandidate(c)}
+                  onLogOutcome={setSelectedCandidate}
+                  onGenerateMessage={setMessageCandidate}
                 />
               </div>
             ))}
@@ -77,9 +100,13 @@ export default function Feed() {
           onClose={() => setSelectedCandidate(null)}
         />
       )}
+
+      {messageCandidate && (
+        <MessageModal
+          candidate={messageCandidate}
+          onClose={() => setMessageCandidate(null)}
+        />
+      )}
     </Layout>
   );
 }
-
-// Just for the empty state icon fallback
-import { Target } from "lucide-react";
