@@ -8,7 +8,7 @@ const router: IRouter = Router();
 const GITHUB_TOKEN = process.env["GITHUB_TOKEN"];
 const GITHUB_API = "https://api.github.com";
 
-// ─── SEARCH BUCKETS ───────────────────────────────────────────────────────────
+// Search buckets
 
 const SEARCH_BUCKETS: Record<string, { label: string; description: string; queries: string[] }> = {
   underutilized_freelancers: {
@@ -40,10 +40,10 @@ const SEARCH_BUCKETS: Record<string, { label: string; description: string; queri
     description: "Many repos, low followers — substance over visibility",
     queries: [
       "location:germany language:typescript repos:>20 followers:5..80",
-      "location:germany language:php repos:>15 followers:5..60",
+      "location:germany language:php repos:>20 followers:5..60",
       "location:germany language:python repos:>20 followers:5..100",
       "location:poland language:typescript repos:>25 followers:5..80",
-      "location:portugal language:javascript repos:>18 followers:5..70",
+      "location:portugal language:javascript repos:>20 followers:5..70",
       "location:spain language:python repos:>20 followers:5..90",
     ],
   },
@@ -72,7 +72,7 @@ const SEARCH_BUCKETS: Record<string, { label: string; description: string; queri
   },
 };
 
-// ─── TYPES ────────────────────────────────────────────────────────────────────
+// Types
 
 interface GitHubUser {
   login: string;
@@ -102,7 +102,7 @@ interface GitHubRepo {
   owner: { login: string };
 }
 
-// ─── HARD REJECTION FILTERS ──────────────────────────────────────────────────
+// Hard rejection filters
 
 const REJECTION_BIO_SIGNALS = [
   "student", "beginner", "learner", "aspiring", "bootcamp", "fresher",
@@ -126,7 +126,7 @@ function hardRejectCheck(user: GitHubUser): { rejected: boolean; reason: string 
   return { rejected: false, reason: "" };
 }
 
-// ─── TUTORIAL / LOW-QUALITY REPO DETECTION ───────────────────────────────────
+// Tutorial / low-quality repo detection
 
 const TUTORIAL_NAMES = [
   "todo", "todo-app", "todoapp", "netflix-clone", "netflix_clone",
@@ -145,7 +145,7 @@ function isTutorialRepo(repoName: string, description: string | null): boolean {
   return false;
 }
 
-// ─── RED FLAG ENGINE ─────────────────────────────────────────────────────────
+// Red flag engine
 
 interface RedFlagResult {
   redFlagCount: number;
@@ -179,7 +179,7 @@ function computeRedFlags(user: GitHubUser, repos: GitHubRepo[]): RedFlagResult {
   return { redFlagCount: flags.length, redFlags: flags };
 }
 
-// ─── BIO SCORING ─────────────────────────────────────────────────────────────
+// Bio scoring
 
 function scoreBio(bio: string | null): {
   switchProbability: number;
@@ -246,7 +246,7 @@ function scoreBio(bio: string | null): {
   return { switchProbability: sw, state, switchReason, hookType, positiveSignals };
 }
 
-// ─── ACTIVATION SCORE (bio signal + account recency + last activity) ──────────
+// Activation score: bio signal + account recency + last activity
 
 function computeActivationScore(
   switchProbability: number,
@@ -280,7 +280,7 @@ function computeActivationScore(
   return Math.round(score * 1000) / 1000;
 }
 
-// ─── QUALIFICATION SCORE ──────────────────────────────────────────────────────
+// Qualification score
 
 interface QualificationResult {
   qualificationScore: number;
@@ -289,72 +289,86 @@ interface QualificationResult {
   positiveSignalsFromRepos: string[];
 }
 
+// Location relevance: DACH + nearshore EU markets score highest for our use case
+function computeLocationRelevance(location: string | null): number {
+  if (!location) return 0;
+  const loc = location.toLowerCase();
+  const dachTerms = ["germany", "deutschland", "berlin", "munich", "münchen", "hamburg", "frankfurt", "cologne", "köln",
+    "austria", "österreich", "vienna", "wien", "switzerland", "zürich", "zurich", "bern"];
+  const nearshoreTerms = ["poland", "polska", "warsaw", "wroclaw", "kraków", "krakow", "portugal", "lisbon", "porto",
+    "spain", "barcelona", "madrid", "czech", "prague", "slovakia", "romania", "bucharest", "ukraine", "kyiv"];
+  const remoteTerms = ["remote", "worldwide", "global", "anywhere", "eu", "europe", "european"];
+  if (dachTerms.some((t) => loc.includes(t))) return 10;
+  if (nearshoreTerms.some((t) => loc.includes(t))) return 7;
+  if (remoteTerms.some((t) => loc.includes(t))) return 5;
+  return 2;
+}
+
 function computeQualificationScore(
   user: GitHubUser,
-  repos: GitHubRepo[],
+  top5Repos: GitHubRepo[],
   redFlagCount: number
 ): QualificationResult {
   const repos_count = user.public_repos ?? 0;
   const followers = user.followers ?? 0;
   const bio = user.bio ?? "";
 
-  // --- Repo substance (0-35 pts) ---
-  const repoScore = Math.min(Math.log10(Math.max(repos_count, 1)) / Math.log10(50), 1.0) * 35;
+  // Repo substance (0-30 pts) — uses public_repos count (total, not just top 5)
+  const repoScore = Math.min(Math.log10(Math.max(repos_count, 1)) / Math.log10(50), 1.0) * 30;
 
-  // --- Follower credibility (0-15 pts) ---
+  // Follower credibility (0-15 pts)
   const followerScore = followers > 0 ? Math.min(followers / 200, 1.0) * 15 : 1.5;
 
-  // --- Bio quality (0-15 pts): length, tech terms ---
+  // Bio quality (0-13 pts): length + tech terms
   const techTerms = ["typescript", "javascript", "python", "php", "react", "node", "vue", "angular",
     "golang", "rust", "java", "kotlin", "swift", "fullstack", "backend", "frontend",
     "ml", "ai", "devops", "kubernetes", "aws", "docker", "graphql", "api"];
   const bioLower = bio.toLowerCase();
   const techMatches = techTerms.filter((t) => bioLower.includes(t)).length;
-  const bioScore = Math.min(bio.length / 150, 1.0) * 8 + Math.min(techMatches / 3, 1.0) * 7;
+  const bioScore = Math.min(bio.length / 150, 1.0) * 7 + Math.min(techMatches / 3, 1.0) * 6;
 
-  // --- Repo enrichment from real repos (0-25 pts) ---
+  // Location relevance (0-10 pts) — DACH = 10, nearshore EU = 7, remote = 5, other = 2
+  const locationScore = computeLocationRelevance(user.location);
+
+  // Repo enrichment from top 5 repos (0-22 pts)
   let repoEnrichmentScore = 0;
   const positiveSignalsFromRepos: string[] = [];
   const repoLanguagesSet = new Set<string>();
   let forkRatio = 0;
 
-  if (repos.length > 0) {
-    const ownedRepos = repos.filter((r) => !r.fork);
-    forkRatio = (repos.length - ownedRepos.length) / repos.length;
+  if (top5Repos.length > 0) {
+    const ownedRepos = top5Repos.filter((r) => !r.fork);
+    forkRatio = (top5Repos.length - ownedRepos.length) / top5Repos.length;
 
-    // Language diversity from real repos
-    for (const r of repos) {
+    for (const r of top5Repos) {
       if (r.language) repoLanguagesSet.add(r.language);
     }
     const langDiversity = Math.min(repoLanguagesSet.size / 3, 1.0) * 8;
 
-    // Recent activity bonus
     const threeMonthsAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
-    const recentRepos = repos.filter((r) => r.pushed_at && new Date(r.pushed_at).getTime() > threeMonthsAgo);
-    const activityScore = Math.min(recentRepos.length / 3, 1.0) * 7;
-    if (recentRepos.length > 0) positiveSignalsFromRepos.push(`${recentRepos.length} repos active in last 90 days`);
+    const recentRepos = top5Repos.filter((r) => r.pushed_at && new Date(r.pushed_at).getTime() > threeMonthsAgo);
+    const activityScore = Math.min(recentRepos.length / 2, 1.0) * 7;
+    if (recentRepos.length > 0) positiveSignalsFromRepos.push(`${recentRepos.length} of top-5 repos active in last 90 days`);
 
-    // Star signal (own repos only)
     const totalStars = ownedRepos.reduce((s, r) => s + (r.stargazers_count ?? 0), 0);
-    const starScore = Math.min(totalStars / 20, 1.0) * 5;
-    if (totalStars > 0) positiveSignalsFromRepos.push(`${totalStars} total stars on own repos`);
+    const starScore = Math.min(totalStars / 20, 1.0) * 4;
+    if (totalStars > 0) positiveSignalsFromRepos.push(`${totalStars} stars on top-5 own repos`);
 
-    // Penalty for tutorial/fork-heavy repos
-    const tutorialPenalty = repos.filter((r) => isTutorialRepo(r.name, r.description)).length * 2;
-    const forkPenalty = forkRatio > 0.6 ? (forkRatio - 0.6) * 10 : 0;
+    const tutorialPenalty = top5Repos.filter((r) => isTutorialRepo(r.name, r.description)).length * 2;
+    const forkPenalty = forkRatio > 0.6 ? (forkRatio - 0.6) * 8 : 0;
 
     repoEnrichmentScore = langDiversity + activityScore + starScore - tutorialPenalty - forkPenalty;
-    if (ownedRepos.length >= 5) positiveSignalsFromRepos.push(`${ownedRepos.length} owned (non-fork) repos`);
+    if (ownedRepos.length >= 3) positiveSignalsFromRepos.push(`${ownedRepos.length} owned repos in top-5`);
   }
 
-  // --- Stack clarity from bio (0-10 pts) ---
+  // Stack clarity from bio (0-10 pts)
   const stackTerms = ["fullstack", "full-stack", "backend", "frontend", "devops", "ml engineer", "data engineer"];
   const stackClarity = stackTerms.some((t) => bioLower.includes(t)) ? 10 : techMatches >= 2 ? 6 : 2;
 
-  // --- Red flag penalty (5 pts each) ---
+  // Red flag penalty (5 pts each)
   const redFlagPenalty = redFlagCount * 5;
 
-  const raw = repoScore + followerScore + bioScore + repoEnrichmentScore + stackClarity - redFlagPenalty;
+  const raw = repoScore + followerScore + bioScore + locationScore + repoEnrichmentScore + stackClarity - redFlagPenalty;
   const qualificationScore = Math.max(0, Math.min(100, Math.round(raw)));
 
   return {
@@ -365,7 +379,7 @@ function computeQualificationScore(
   };
 }
 
-// ─── EVIDENCE DENSITY ────────────────────────────────────────────────────────
+// Evidence density
 
 function computeEvidence(user: GitHubUser, repos: GitHubRepo[]): {
   evidenceCount: number;
@@ -384,7 +398,7 @@ function computeEvidence(user: GitHubUser, repos: GitHubRepo[]): {
   return { evidenceCount: count, confidenceLevel };
 }
 
-// ─── PRIORITY + LEGACY SCORES ────────────────────────────────────────────────
+// Priority and legacy scores
 
 function computePriorityScore(qualificationScore: number, activationScore: number, contactability: number): number {
   return Math.round(Math.min(
@@ -402,7 +416,7 @@ function computePlacementEnergy(alpha: number, sw: number, contact: number, stat
   return Math.min(Math.round((alpha * 0.4 + sw * 0.4 + contact * 0.2) * stateMultiplier * 100), 100);
 }
 
-// ─── PROFILE SCORING ORCHESTRATOR ────────────────────────────────────────────
+// Profile scoring orchestrator
 
 function scoreProfile(user: GitHubUser, repos: GitHubRepo[], bucket: string): {
   alphaScore: number;
@@ -435,21 +449,21 @@ function scoreProfile(user: GitHubUser, repos: GitHubRepo[], bucket: string): {
   // Bio scoring
   const bioResult = scoreBio(user.bio);
 
-  // Activation score: bio switch signals + account creation recency + last repo activity
+  // Activation score uses full repo list for recent-activity signals
   const activationScore = computeActivationScore(bioResult.switchProbability, user.created_at, repos);
 
-  // Red flags
-  const { redFlagCount, redFlags } = computeRedFlags(user, repos);
+  // Red flags and qualification scoring operate on top 5 repos only (per spec)
+  const top5Repos = repos.slice(0, 5);
+  const { redFlagCount, redFlags } = computeRedFlags(user, top5Repos);
 
-  // Qualification score
   const {
     qualificationScore,
     forkRatio,
     repoLanguages,
     positiveSignalsFromRepos,
-  } = computeQualificationScore(user, repos, redFlagCount);
+  } = computeQualificationScore(user, top5Repos, redFlagCount);
 
-  // Evidence density
+  // Evidence density uses full repo list
   const { evidenceCount, confidenceLevel } = computeEvidence(user, repos);
 
   // Contactability
@@ -501,7 +515,7 @@ function scoreProfile(user: GitHubUser, repos: GitHubRepo[], bucket: string): {
   };
 }
 
-// ─── GITHUB API HELPERS ───────────────────────────────────────────────────────
+// GitHub API helpers
 
 async function fetchGitHubUser(login: string): Promise<GitHubUser | null> {
   const res = await fetch(`${GITHUB_API}/users/${login}`, {
@@ -561,7 +575,7 @@ async function searchGitHubRepos(query: string, perPage: number = 10): Promise<s
   return [...new Set((data.items ?? []).map((r) => r.owner.login))];
 }
 
-// ─── ROUTES ───────────────────────────────────────────────────────────────────
+// Routes
 
 router.get("/buckets", (_req, res) => {
   const buckets = Object.entries(SEARCH_BUCKETS).map(([key, val]) => ({
