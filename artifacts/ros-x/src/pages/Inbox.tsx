@@ -21,6 +21,7 @@ import {
   ChevronUp,
   RefreshCw,
   BarChart3,
+  Search,
 } from "lucide-react";
 import { clsx } from "clsx";
 
@@ -46,7 +47,7 @@ function ScoreBar({ label, value, max = 1, color = "primary" }: { label: string;
       <span className="text-muted-foreground w-20 shrink-0">{label}</span>
       <div className="flex-1 h-1.5 bg-secondary/50 rounded-full overflow-hidden">
         <div
-          className={clsx("h-full rounded-full transition-all", color === "primary" ? "bg-primary" : color === "success" ? "bg-success" : "bg-warning")}
+          className={clsx("h-full rounded-full transition-all", color === "primary" ? "bg-primary" : color === "success" ? "bg-success" : color === "destructive" ? "bg-destructive" : "bg-warning")}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -114,6 +115,12 @@ function InboxCard({ candidate, onAction }: { candidate: Candidate; onAction: (i
               {bucketLabel && (
                 <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary/80 border border-primary/20 font-mono text-[10px]">
                   {bucketLabel}
+                </span>
+              )}
+              {candidate.importedFromQuery && (
+                <span className="flex items-center gap-1 text-muted-foreground text-[10px] italic max-w-[220px] truncate" title={candidate.importedFromQuery}>
+                  <Search className="w-3 h-3 shrink-0" />
+                  {candidate.importedFromQuery}
                 </span>
               )}
             </div>
