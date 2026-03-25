@@ -11,6 +11,7 @@ import opportunitiesRouter from "./opportunities";
 import clustersRouter from "./clusters";
 import knowledgeRouter from "./knowledge";
 import decisionFeedRouter from "./decision-feed";
+import multiSourceSearchRouter from "./multi-source-search";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(opportunitiesRouter);
 router.use("/clusters", clustersRouter);
 router.use("/knowledge", knowledgeRouter);
 router.use("/intel", decisionFeedRouter);
+router.use("/multi-source", multiSourceSearchRouter);
 
 export default router;

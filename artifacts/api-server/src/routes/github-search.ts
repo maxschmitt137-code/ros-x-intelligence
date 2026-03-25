@@ -632,6 +632,71 @@ async function fetchUserRepos(login: string): Promise<GitHubRepo[]> {
   return res.json() as Promise<GitHubRepo[]>;
 }
 
+// GitHub Extended Signals — commit frequency, issue comments, pushed_at recency, repo topics
+
+interface GitHubExtendedSignals {
+  commitFrequency90d: number;
+  issueCommentCount: number;
+  pushedAtRecency: number;
+  topicTags: string[];
+}
+
+async function fetchGitHubExtendedSignals(login: string): Promise<GitHubExtendedSignals> {
+  if (!GITHUB_TOKEN) return { commitFrequency90d: 0, issueCommentCount: 0, pushedAtRecency: 0, topicTags: [] };
+
+  const headers = {
+    Authorization: `Bearer ${GITHUB_TOKEN}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+
+  const since90d = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]!;
+
+  const [commitsRes, issueCommentsRes, reposRes] = await Promise.allSettled([
+    fetch(`${GITHUB_API}/search/commits?q=author:${login}+committer-date:>=${since90d}&per_page=1`, {
+      headers: { ...headers, Accept: "application/vnd.github.cloak-preview+json" },
+    }),
+    fetch(`${GITHUB_API}/search/issues?q=commenter:${login}+type:issue+updated:>=${since90d}&per_page=1`, { headers }),
+    fetch(`${GITHUB_API}/users/${login}/repos?sort=pushed&per_page=10`, { headers }),
+  ]);
+
+  let commitCount = 0;
+  if (commitsRes.status === "fulfilled" && commitsRes.value.ok) {
+    const d = await commitsRes.value.json() as { total_count: number };
+    commitCount = d.total_count ?? 0;
+  }
+
+  let issueCommentCount = 0;
+  if (issueCommentsRes.status === "fulfilled" && issueCommentsRes.value.ok) {
+    const d = await issueCommentsRes.value.json() as { total_count: number };
+    issueCommentCount = d.total_count ?? 0;
+  }
+
+  let pushedAtRecency = 0;
+  const topicTags: string[] = [];
+
+  if (reposRes.status === "fulfilled" && reposRes.value.ok) {
+    const repos = await reposRes.value.json() as Array<{ pushed_at?: string; topics?: string[] }>;
+    if (repos.length > 0) {
+      const latestPush = repos[0]?.pushed_at;
+      if (latestPush) {
+        const daysAgo = (Date.now() - new Date(latestPush).getTime()) / (1000 * 60 * 60 * 24);
+        pushedAtRecency = Math.max(0, Math.round(100 - daysAgo));
+      }
+      for (const repo of repos) {
+        topicTags.push(...(repo.topics ?? []));
+      }
+    }
+  }
+
+  return {
+    commitFrequency90d: commitCount,
+    issueCommentCount,
+    pushedAtRecency: Math.max(0, pushedAtRecency),
+    topicTags: [...new Set(topicTags)].slice(0, 10),
+  };
+}
+
 async function searchGitHubUsers(query: string, perPage: number = 10): Promise<{ login: string; avatar_url: string }[]> {
   const url = `${GITHUB_API}/search/users?q=${encodeURIComponent(query)}&per_page=${perPage}&sort=joined&order=desc`;
   const res = await fetch(url, {
@@ -774,6 +839,9 @@ router.post("/run", async (req, res) => {
         continue;
       }
 
+      // GitHub Extended Signals — commit frequency (90d), issue comments, pushed_at recency, repo topics
+      const extendedSignals = await fetchGitHubExtendedSignals(login);
+
       const outreachPriority = computeOutreachPriority(scores.alphaScore, scores.switchProbability, scores.contactability);
       const placementEnergy = computePlacementEnergy(scores.alphaScore, scores.switchProbability, scores.contactability, scores.state);
 
@@ -784,6 +852,9 @@ router.post("/run", async (req, res) => {
       const effectiveHookType = roleTemplate?.hookRecommendation ?? scores.hookType;
       const effectiveBestChannel = roleTemplate?.channelRecommendation ?? scores.bestChannel;
 
+      // Merge repo topics into stack tags
+      const allTopicTags = [...new Set([...scores.repoLanguages, ...extendedSignals.topicTags])];
+
       results.push({
         username: user.login,
         fullName: user.name,
@@ -791,7 +862,7 @@ router.post("/run", async (req, res) => {
         profileUrl: user.html_url,
         avatarUrl: user.avatar_url,
         role: null,
-        stack: scores.repoLanguages.length > 0 ? scores.repoLanguages : [],
+        stack: allTopicTags.length > 0 ? allTopicTags : [],
         bio: user.bio,
         publicRepos: user.public_repos,
         followers: user.followers,
@@ -805,6 +876,8 @@ router.post("/run", async (req, res) => {
         alreadyImported: existing.length > 0,
         roleTemplateId: roleTemplateId ?? null,
         roleTemplateName: roleTemplate?.name ?? null,
+        extendedSignals,
+        importedFrom: "github",
       });
     }
 
@@ -930,6 +1003,7 @@ router.post("/import", async (req, res) => {
     bestChannel: finalBestChannel,
     switchReason: scores.switchReason,
     notes: user.bio ?? null,
+    importedFrom: "github",
   }).returning();
 
   res.status(201).json({

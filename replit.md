@@ -99,9 +99,14 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with p
 - `GET/POST /api/candidates` — CRUD + scoring engine
 - `POST /api/outreach/generate` — AI message generation v2 (accepts optional opportunityId, jobId; returns selectedHook, hookRationale, contextUsed, confidenceLevel)
 - `GET /api/outreach/best-hook` — pre-flight hook recommendation from hook×channel matrix
-- `POST /api/github-search/run` — live GitHub search + scoring
-- `POST /api/github-search/import` — import GitHub profile as candidate
+- `POST /api/github-search/run` — live GitHub search + scoring (with Extended Signals: 90d commit freq, issue comments, repo topics, push recency)
+- `POST /api/github-search/import` — import GitHub profile as candidate (stores `importedFrom: "github"`)
 - `GET /api/github-search/buckets` — list search buckets
+- `POST /api/multi-source/search` — search across 11 alternative sources (stackoverflow, hackernews, devto, hashnode, gitlab, npm, pypi, cratesio, reddit, meetup, opencollective)
+- `POST /api/multi-source/import` — import a multi-source candidate (stores importedFrom, sourceReputation, sourceTags)
+- `GET /api/multi-source/sources` — list all 12 sources with enabled/disabled status
+- `PATCH /api/multi-source/sources/:key` — enable/disable a source (persisted in `data_source_settings` table)
+- `GET /api/multi-source/demand` — DACH job demand scanners (Bundesagentur live API, karriere.at/jobs.ch stubs)
 - `GET /api/intel/stats` — aggregated stats
 - `POST /api/outcomes` — log outreach outcome
 - `GET /api/knowledge` — list all knowledge entries
@@ -114,7 +119,8 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with p
 - Token limit: 1024 (`max_completion_tokens`) for outreach generation (faster, under 5s)
 
 ### Database
-- `candidates` table: all scoring fields, state, stack, type, hookType, bestChannel, switchReason; now includes `reply_prob`, `interest_prob`, `placement_prob` (3-layer PE v2 scores, 0–100 integers)
+- `candidates` table: all scoring fields, state, stack, type, hookType, bestChannel, switchReason; includes `reply_prob`, `interest_prob`, `placement_prob` (3-layer PE v2 scores, 0–100 integers); includes `imported_from` (source key), `source_reputation` (e.g. npm weekly downloads), `source_tags` (JSON array)
+- `data_source_settings` table: per-source enable/disable toggle persistence (key, enabled, updatedAt)
 - `outcomes` table: outcome logging with hook/channel tracking
 - `opportunities` table: opportunity scores (matchFit, timing, closeProb, companyQuality, reachability, strategic, opportunityScore), expectedValue, confidenceLevel, evidenceCount, missingSignals, whyNow, counterEvidence, decisionSentence, recommendedAction — unique on (candidateId, company, hookType, channel)
 - `company_truth` table: per-company behavioral signals — responseSpeedScore, offerAcceptanceScore, processQualityScore, roleClarityScore, candidateDropoffRisk, freelancerFitScore, silentHighPerformerFitScore, underutilizedFreelancerFitScore, averageTimeToDecision

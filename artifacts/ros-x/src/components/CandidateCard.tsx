@@ -51,6 +51,34 @@ type Props = {
   templateName?: string | null;
 };
 
+const SOURCE_BADGE_LABELS: Record<string, string> = {
+  github: "GH", stackoverflow: "SO", hackernews: "HN", devto: "DEV", hashnode: "HSH",
+  gitlab: "GL", npm: "NPM", pypi: "PY", crates: "RS", reddit: "RDT", meetup: "MU", opencollective: "OC",
+};
+const SOURCE_BADGE_COLORS: Record<string, string> = {
+  github: "bg-green-400/15 text-green-400 border-green-400/30",
+  stackoverflow: "bg-orange-400/15 text-orange-400 border-orange-400/30",
+  hackernews: "bg-amber-500/15 text-amber-500 border-amber-500/30",
+  devto: "bg-purple-400/15 text-purple-400 border-purple-400/30",
+  hashnode: "bg-blue-400/15 text-blue-400 border-blue-400/30",
+  gitlab: "bg-pink-400/15 text-pink-400 border-pink-400/30",
+  npm: "bg-red-400/15 text-red-400 border-red-400/30",
+  pypi: "bg-yellow-500/15 text-yellow-500 border-yellow-500/30",
+  crates: "bg-orange-600/15 text-orange-500 border-orange-500/30",
+  reddit: "bg-rose-400/15 text-rose-400 border-rose-400/30",
+  meetup: "bg-pink-500/15 text-pink-500 border-pink-500/30",
+  opencollective: "bg-teal-400/15 text-teal-400 border-teal-400/30",
+};
+function SourceBadgePill({ source }: { source: string }) {
+  const cls = SOURCE_BADGE_COLORS[source] ?? "bg-secondary text-muted-foreground border-border";
+  const label = SOURCE_BADGE_LABELS[source] ?? source.toUpperCase().slice(0, 4);
+  return (
+    <span className={clsx("px-2 py-0.5 rounded border text-[10px] font-mono font-bold", cls)}>
+      {label}
+    </span>
+  );
+}
+
 function GhostingRiskBadge({ score }: { score?: number | null }) {
   if (score == null || score < 40) return null;
   const isHigh = score >= 70;
@@ -172,6 +200,9 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
               <span className="px-2.5 py-1 rounded-md bg-secondary border border-border/50 text-xs font-medium text-primary flex items-center gap-1.5">
                 <Crosshair className="w-3 h-3" /> {candidate.candidateType}
               </span>
+              {(candidate as any).importedFrom && (
+                <SourceBadgePill source={(candidate as any).importedFrom} />
+              )}
               {candidate.evidenceCount != null && candidate.evidenceCount <= 2 && (
                 <span className="px-2.5 py-1 rounded-md bg-slate-800 border border-slate-600 text-xs font-bold text-slate-400 flex items-center gap-1.5 tracking-wide">
                   <ShieldAlert className="w-3 h-3" /> LOW CONFIDENCE

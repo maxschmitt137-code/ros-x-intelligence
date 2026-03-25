@@ -103,6 +103,11 @@ export const candidatesTable = pgTable("candidates", {
   templateScoreDelta: integer("template_score_delta"),
   templateScoreReasons: text("template_score_reasons").array(),
 
+  // Multi-source ingestion layer
+  importedFrom: text("imported_from"),  // e.g. "github", "stackoverflow", "hackernews", "devto", "hashnode", "gitlab", "npm", "pypi", "crates", "reddit", "meetup", "opencollective"
+  sourceReputation: integer("source_reputation"),  // SO reputation, npm weekly downloads, etc.
+  sourceTags: text("source_tags").array(),         // tags/topics from the source
+
   hookType: text("hook_type"),
   bestChannel: text("best_channel"),
   switchReason: text("switch_reason"),
@@ -281,3 +286,12 @@ export type Outcome = typeof outcomesTable.$inferSelect;
 export type InsertOutcome = z.infer<typeof insertOutcomeSchema>;
 export type RoleTemplate = typeof roleTemplatesTable.$inferSelect;
 export type InsertRoleTemplate = z.infer<typeof insertRoleTemplateSchema>;
+
+export const dataSourceSettingsTable = pgTable("data_source_settings", {
+  id: serial("id").primaryKey(),
+  sourceKey: text("source_key").notNull().unique(),
+  enabled: integer("enabled").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type DataSourceSetting = typeof dataSourceSettingsTable.$inferSelect;
