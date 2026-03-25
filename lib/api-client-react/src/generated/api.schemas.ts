@@ -49,6 +49,19 @@ export const CandidateConfidenceLevel = {
   high: "high",
 } as const;
 
+/**
+ * Workflow status of the candidate
+ */
+export type CandidateFeedStatus =
+  (typeof CandidateFeedStatus)[keyof typeof CandidateFeedStatus];
+
+export const CandidateFeedStatus = {
+  staged: "staged",
+  active: "active",
+  parked: "parked",
+  rejected: "rejected",
+} as const;
+
 export interface Candidate {
   id: number;
   username: string;
@@ -97,6 +110,12 @@ export interface Candidate {
   forkRatio?: number | null;
   /** Languages detected from real repos */
   repoLanguages?: string[] | null;
+  /** Workflow status of the candidate */
+  feedStatus: CandidateFeedStatus;
+  /** Search bucket this candidate was found in */
+  importedFromBucket?: string | null;
+  /** Search query this candidate was found from */
+  importedFromQuery?: string | null;
   createdAt: string;
   updatedAt: string;
   lastOutcomeType?: string | null;
@@ -143,6 +162,20 @@ export interface CreateCandidateInput {
   bestChannel?: string | null;
   switchReason?: string | null;
   notes?: string | null;
+}
+
+export type UpdateCandidateStatusInputFeedStatus =
+  (typeof UpdateCandidateStatusInputFeedStatus)[keyof typeof UpdateCandidateStatusInputFeedStatus];
+
+export const UpdateCandidateStatusInputFeedStatus = {
+  staged: "staged",
+  active: "active",
+  parked: "parked",
+  rejected: "rejected",
+} as const;
+
+export interface UpdateCandidateStatusInput {
+  feedStatus: UpdateCandidateStatusInputFeedStatus;
 }
 
 export type UpdateCandidateInputState =
@@ -221,8 +254,21 @@ export interface FailurePattern {
   percentage: number;
 }
 
+export interface BucketScoreboardRow {
+  bucket: string;
+  label: string;
+  totalFound: number;
+  qualified: number;
+  promoted: number;
+  parked: number;
+  rejected: number;
+  staged: number;
+}
+
 export interface PipelineStats {
   totalCandidates: number;
+  /** Candidates awaiting review in Inbox */
+  stagedCount: number;
   contactNow: number;
   warmUp: number;
   parked: number;
@@ -231,6 +277,7 @@ export interface PipelineStats {
   outcomeBreakdown: PipelineStatsOutcomeBreakdown;
   failurePatterns: FailurePattern[];
   recentOutcomes: Outcome[];
+  queryScoreboard: BucketScoreboardRow[];
 }
 
 export type ListCandidatesParams = {

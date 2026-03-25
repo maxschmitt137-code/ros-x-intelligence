@@ -95,6 +95,17 @@ export const ListCandidatesResponseItem = zod.object({
     .array(zod.string())
     .nullish()
     .describe("Languages detected from real repos"),
+  feedStatus: zod
+    .enum(["staged", "active", "parked", "rejected"])
+    .describe("Workflow status of the candidate"),
+  importedFromBucket: zod
+    .string()
+    .nullish()
+    .describe("Search bucket this candidate was found in"),
+  importedFromQuery: zod
+    .string()
+    .nullish()
+    .describe("Search query this candidate was found from"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -206,6 +217,17 @@ export const GetCandidateResponse = zod.object({
     .array(zod.string())
     .nullish()
     .describe("Languages detected from real repos"),
+  feedStatus: zod
+    .enum(["staged", "active", "parked", "rejected"])
+    .describe("Workflow status of the candidate"),
+  importedFromBucket: zod
+    .string()
+    .nullish()
+    .describe("Search bucket this candidate was found in"),
+  importedFromQuery: zod
+    .string()
+    .nullish()
+    .describe("Search query this candidate was found from"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -297,6 +319,17 @@ export const UpdateCandidateResponse = zod.object({
     .array(zod.string())
     .nullish()
     .describe("Languages detected from real repos"),
+  feedStatus: zod
+    .enum(["staged", "active", "parked", "rejected"])
+    .describe("Workflow status of the candidate"),
+  importedFromBucket: zod
+    .string()
+    .nullish()
+    .describe("Search bucket this candidate was found in"),
+  importedFromQuery: zod
+    .string()
+    .nullish()
+    .describe("Search query this candidate was found from"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -308,6 +341,101 @@ export const UpdateCandidateResponse = zod.object({
  */
 export const DeleteCandidateParams = zod.object({
   id: zod.coerce.number(),
+});
+
+/**
+ * @summary Update feedStatus (promote, park, reject)
+ */
+export const UpdateCandidateStatusParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateCandidateStatusBody = zod.object({
+  feedStatus: zod.enum(["staged", "active", "parked", "rejected"]),
+});
+
+export const UpdateCandidateStatusResponse = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  fullName: zod.string().nullish(),
+  location: zod.string().nullish(),
+  profileUrl: zod.string().nullish(),
+  avatarUrl: zod.string().nullish(),
+  role: zod.string().nullish(),
+  stack: zod.array(zod.string()),
+  candidateType: zod.enum([
+    "Active Hunter",
+    "Dark Talent",
+    "Passive Builder",
+    "Freelance Contractor",
+    "Upskilling Switcher",
+    "Prestige Seeker",
+    "Security First",
+  ]),
+  state: zod.enum(["STABLE", "OPENING", "SWITCHING", "URGENT"]),
+  alphaScore: zod.number().describe("Candidate quality score 0-1"),
+  switchProbability: zod.number().describe("Switch probability 0-1"),
+  contactability: zod.number().describe("Contactability score 0-1"),
+  outreachPriority: zod.number().describe("Final outreach priority 0-1"),
+  placementEnergy: zod.number().describe("Placement energy PE score"),
+  hookType: zod.string().nullish(),
+  bestChannel: zod.string().nullish(),
+  switchReason: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  lastOutreach: zod.date().nullish(),
+  windowDecay: zod.number().nullish().describe("Days until window closes"),
+  qualificationScore: zod
+    .number()
+    .nullish()
+    .describe("Qualification score 0-100 (can they do the job?)"),
+  activationScore: zod
+    .number()
+    .nullish()
+    .describe("Activation score 0-1 (are they moveable right now?)"),
+  priorityScore: zod
+    .number()
+    .nullish()
+    .describe("Priority score used for feed ranking"),
+  evidenceCount: zod
+    .number()
+    .nullish()
+    .describe("Number of positive signals found (0-5)"),
+  confidenceLevel: zod
+    .enum(["low", "medium", "high"])
+    .nullish()
+    .describe("Confidence in the score"),
+  redFlagCount: zod.number().nullish().describe("Number of red flags detected"),
+  redFlags: zod
+    .array(zod.string())
+    .nullish()
+    .describe("List of red flag reasons"),
+  positiveSignals: zod
+    .array(zod.string())
+    .nullish()
+    .describe("List of positive signal reasons"),
+  forkRatio: zod
+    .number()
+    .nullish()
+    .describe("Ratio of forked repos to total repos"),
+  repoLanguages: zod
+    .array(zod.string())
+    .nullish()
+    .describe("Languages detected from real repos"),
+  feedStatus: zod
+    .enum(["staged", "active", "parked", "rejected"])
+    .describe("Workflow status of the candidate"),
+  importedFromBucket: zod
+    .string()
+    .nullish()
+    .describe("Search bucket this candidate was found in"),
+  importedFromQuery: zod
+    .string()
+    .nullish()
+    .describe("Search query this candidate was found from"),
+  createdAt: zod.date(),
+  updatedAt: zod.date(),
+  lastOutcomeType: zod.string().nullish(),
+  outcomesCount: zod.number(),
 });
 
 /**
@@ -363,6 +491,7 @@ export const ListOutcomesResponse = zod.array(ListOutcomesResponseItem);
  */
 export const GetStatsResponse = zod.object({
   totalCandidates: zod.number(),
+  stagedCount: zod.number().describe("Candidates awaiting review in Inbox"),
   contactNow: zod.number(),
   warmUp: zod.number(),
   parked: zod.number(),
@@ -395,6 +524,18 @@ export const GetStatsResponse = zod.object({
       hookUsed: zod.string().nullish(),
       notes: zod.string().nullish(),
       createdAt: zod.date(),
+    }),
+  ),
+  queryScoreboard: zod.array(
+    zod.object({
+      bucket: zod.string(),
+      label: zod.string(),
+      totalFound: zod.number(),
+      qualified: zod.number(),
+      promoted: zod.number(),
+      parked: zod.number(),
+      rejected: zod.number(),
+      staged: zod.number(),
     }),
   ),
 });

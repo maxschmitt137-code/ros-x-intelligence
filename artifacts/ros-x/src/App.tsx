@@ -9,6 +9,7 @@ import Feed from "@/pages/Feed";
 import Pipeline from "@/pages/Pipeline";
 import Scout from "@/pages/Scout";
 import Intel from "@/pages/Intel";
+import Inbox from "@/pages/Inbox";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,6 +25,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Feed} />
       <Route path="/pipeline" component={Pipeline} />
+      <Route path="/inbox" component={Inbox} />
       <Route path="/scout" component={Scout} />
       <Route path="/intel" component={Intel} />
       <Route component={NotFound} />

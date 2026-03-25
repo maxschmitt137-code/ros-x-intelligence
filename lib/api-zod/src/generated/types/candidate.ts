@@ -7,6 +7,7 @@
  */
 import type { CandidateCandidateType } from "./candidateCandidateType";
 import type { CandidateConfidenceLevel } from "./candidateConfidenceLevel";
+import type { CandidateFeedStatus } from "./candidateFeedStatus";
 import type { CandidateState } from "./candidateState";
 
 export interface Candidate {
@@ -57,6 +58,12 @@ export interface Candidate {
   forkRatio?: number | null;
   /** Languages detected from real repos */
   repoLanguages?: string[] | null;
+  /** Workflow status of the candidate */
+  feedStatus: CandidateFeedStatus;
+  /** Search bucket this candidate was found in */
+  importedFromBucket?: string | null;
+  /** Search query this candidate was found from */
+  importedFromQuery?: string | null;
   createdAt: Date;
   updatedAt: Date;
   lastOutcomeType?: string | null;

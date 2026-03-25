@@ -12,6 +12,9 @@ import {
 } from "@workspace/api-zod";
 import { eq, desc, sql } from "drizzle-orm";
 
+const VALID_FEED_STATUSES = ["staged", "active", "parked", "rejected"] as const;
+type FeedStatusValue = typeof VALID_FEED_STATUSES[number];
+
 const router: IRouter = Router();
 
 function computeOutreachPriority(alpha: number, sw: number, contact: number): number {
@@ -52,6 +55,9 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
     positiveSignals: c.positiveSignals ?? null,
     forkRatio: c.forkRatio ?? null,
     repoLanguages: c.repoLanguages ?? null,
+    feedStatus: c.feedStatus,
+    importedFromBucket: c.importedFromBucket ?? null,
+    importedFromQuery: c.importedFromQuery ?? null,
     hookType: c.hookType ?? null,
     bestChannel: c.bestChannel ?? null,
     switchReason: c.switchReason ?? null,
@@ -67,13 +73,27 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
 
 router.get("/", async (req, res) => {
   const query = ListCandidatesQueryParams.safeParse(req.query);
+  const tabFilter = query.success ? query.data.tab : undefined;
   const stateFilter = query.success ? query.data.state : undefined;
+
+  // Determine feedStatus filter by tab
+  // feed = active only, pipeline = active+parked, inbox = staged, all/undefined = all
+  let feedStatusFilter: string[] | undefined;
+  if (tabFilter === "feed") {
+    feedStatusFilter = ["active"];
+  } else if (tabFilter === "pipeline") {
+    feedStatusFilter = ["active", "parked"];
+  }
 
   // Sort by priorityScore (new engine) NULLS LAST, then outreachPriority for legacy rows
   let candidates = await db.select().from(candidatesTable).orderBy(
     sql`${candidatesTable.priorityScore} DESC NULLS LAST`,
     desc(candidatesTable.outreachPriority)
   );
+
+  if (feedStatusFilter) {
+    candidates = candidates.filter((c) => feedStatusFilter!.includes(c.feedStatus));
+  }
   if (stateFilter) {
     candidates = candidates.filter((c) => c.state === stateFilter);
   }
@@ -184,6 +204,35 @@ router.patch("/:id", async (req, res) => {
   updates.placementEnergy = computePlacementEnergy(alpha, sw, contact, state);
 
   const [updated] = await db.update(candidatesTable).set(updates).where(eq(candidatesTable.id, id)).returning();
+  const outcomes = await db.select().from(outcomesTable).where(eq(outcomesTable.candidateId, id)).orderBy(desc(outcomesTable.createdAt));
+  res.json(candidateToResponse(updated!, outcomes[0]?.outcomeType ?? null, outcomes.length));
+});
+
+router.patch("/:id/status", async (req, res) => {
+  const id = parseInt(req.params.id ?? "");
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid ID" });
+    return;
+  }
+
+  const { feedStatus } = req.body as { feedStatus?: unknown };
+  if (!feedStatus || !VALID_FEED_STATUSES.includes(feedStatus as FeedStatusValue)) {
+    res.status(400).json({ error: `feedStatus must be one of: ${VALID_FEED_STATUSES.join(", ")}` });
+    return;
+  }
+
+  const [existing] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, id));
+  if (!existing) {
+    res.status(404).json({ error: "Candidate not found" });
+    return;
+  }
+
+  const [updated] = await db
+    .update(candidatesTable)
+    .set({ feedStatus: feedStatus as FeedStatusValue, updatedAt: new Date() })
+    .where(eq(candidatesTable.id, id))
+    .returning();
+
   const outcomes = await db.select().from(outcomesTable).where(eq(outcomesTable.candidateId, id)).orderBy(desc(outcomesTable.createdAt));
   res.json(candidateToResponse(updated!, outcomes[0]?.outcomeType ?? null, outcomes.length));
 });

@@ -5,14 +5,25 @@ import { desc } from "drizzle-orm";
 
 const router: IRouter = Router();
 
+const BUCKET_LABELS: Record<string, string> = {
+  underutilized_freelancers: "Underutilized Freelancers",
+  active_hunters: "Active Hunters",
+  silent_high_performers: "Silent High Performers",
+  dach_senior_fit: "Senior DACH / Nearshore Fit",
+  repo_discovery: "Repo Discovery",
+};
+
 router.get("/stats", async (_req, res) => {
   const candidates = await db.select().from(candidatesTable);
   const outcomes = await db.select().from(outcomesTable).orderBy(desc(outcomesTable.createdAt));
 
+  const activeCandidates = candidates.filter((c) => c.feedStatus === "active");
+  const stagedCount = candidates.filter((c) => c.feedStatus === "staged").length;
+
   const totalCandidates = candidates.length;
-  const contactNow = candidates.filter((c) => c.outreachPriority >= 0.70).length;
-  const warmUp = candidates.filter((c) => c.outreachPriority >= 0.40 && c.outreachPriority < 0.70).length;
-  const parked = candidates.filter((c) => c.outreachPriority < 0.40).length;
+  const contactNow = activeCandidates.filter((c) => c.outreachPriority >= 0.70).length;
+  const warmUp = activeCandidates.filter((c) => c.outreachPriority >= 0.40 && c.outreachPriority < 0.70).length;
+  const parked = candidates.filter((c) => c.feedStatus === "parked").length;
 
   const placedOutcomes = outcomes.filter((o) => o.outcomeType === "placed");
   const placed = new Set(placedOutcomes.map((o) => o.candidateId)).size;
@@ -47,8 +58,37 @@ router.get("/stats", async (_req, res) => {
     createdAt: o.createdAt.toISOString(),
   }));
 
+  // Query scoreboard: per-bucket stats for imported candidates
+  const importedCandidates = candidates.filter((c) => c.importedFromBucket != null);
+  const bucketSet = new Set([
+    ...importedCandidates.map((c) => c.importedFromBucket!),
+    ...Object.keys(BUCKET_LABELS),
+  ]);
+
+  const queryScoreboard = Array.from(bucketSet).map((bucket) => {
+    const bucketCandidates = importedCandidates.filter((c) => c.importedFromBucket === bucket);
+    const totalFound = bucketCandidates.length;
+    const qualified = bucketCandidates.filter((c) => (c.qualificationScore ?? 0) >= 60).length;
+    const promoted = bucketCandidates.filter((c) => c.feedStatus === "active").length;
+    const parkedCount = bucketCandidates.filter((c) => c.feedStatus === "parked").length;
+    const rejectedCount = bucketCandidates.filter((c) => c.feedStatus === "rejected").length;
+    const stagedInBucket = bucketCandidates.filter((c) => c.feedStatus === "staged").length;
+
+    return {
+      bucket,
+      label: BUCKET_LABELS[bucket] ?? bucket,
+      totalFound,
+      qualified,
+      promoted,
+      parked: parkedCount,
+      rejected: rejectedCount,
+      staged: stagedInBucket,
+    };
+  }).filter((row) => row.totalFound > 0 || Object.keys(BUCKET_LABELS).includes(row.bucket));
+
   res.json({
     totalCandidates,
+    stagedCount,
     contactNow,
     warmUp,
     parked,
@@ -57,6 +97,7 @@ router.get("/stats", async (_req, res) => {
     outcomeBreakdown,
     failurePatterns,
     recentOutcomes,
+    queryScoreboard,
   });
 });
 

@@ -6,9 +6,11 @@
  * OpenAPI spec version: 0.2.0
  */
 
+export * from "./bucketScoreboardRow";
 export * from "./candidate";
 export * from "./candidateCandidateType";
 export * from "./candidateConfidenceLevel";
+export * from "./candidateFeedStatus";
 export * from "./candidateState";
 export * from "./createCandidateInput";
 export * from "./createCandidateInputCandidateType";
@@ -27,3 +29,5 @@ export * from "./pipelineStats";
 export * from "./pipelineStatsOutcomeBreakdown";
 export * from "./updateCandidateInput";
 export * from "./updateCandidateInputState";
+export * from "./updateCandidateStatusInput";
+export * from "./updateCandidateStatusInputFeedStatus";

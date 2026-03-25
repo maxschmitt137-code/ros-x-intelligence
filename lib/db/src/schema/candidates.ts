@@ -37,6 +37,13 @@ export const confidenceLevelEnum = pgEnum("confidence_level", [
   "high",
 ]);
 
+export const feedStatusEnum = pgEnum("feed_status", [
+  "staged",
+  "active",
+  "parked",
+  "rejected",
+]);
+
 export const candidatesTable = pgTable("candidates", {
   id: serial("id").primaryKey(),
   username: text("username").notNull(),
@@ -67,6 +74,11 @@ export const candidatesTable = pgTable("candidates", {
   positiveSignals: text("positive_signals").array(),
   forkRatio: real("fork_ratio"),
   repoLanguages: text("repo_languages").array(),
+
+  // Staging queue — where the candidate lives in the workflow
+  feedStatus: feedStatusEnum("feed_status").notNull().default("active"),
+  importedFromBucket: text("imported_from_bucket"),
+  importedFromQuery: text("imported_from_query"),
 
   hookType: text("hook_type"),
   bestChannel: text("best_channel"),

@@ -1,15 +1,19 @@
 import { Link, useLocation } from "wouter";
-import { Activity, LayoutDashboard, Target, BarChart3, Menu, Bell } from "lucide-react";
+import { Activity, LayoutDashboard, Target, BarChart3, Menu, Inbox } from "lucide-react";
 import { useState } from "react";
 import { clsx } from "clsx";
+import { useGetStats } from "@workspace/api-client-react";
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { data: stats } = useGetStats();
+  const stagedCount = stats?.stagedCount ?? 0;
 
   const navItems = [
     { path: "/", label: "Feed", icon: Activity },
     { path: "/pipeline", label: "Pipeline", icon: LayoutDashboard },
+    { path: "/inbox", label: "Inbox", icon: Inbox, badge: stagedCount > 0 ? stagedCount : undefined },
     { path: "/scout", label: "Scout", icon: Target },
     { path: "/intel", label: "Intel", icon: BarChart3 },
   ];
@@ -54,7 +58,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-r-full shadow-[0_0_10px_rgba(0,229,255,0.8)]" />
                 )}
                 <Icon className={clsx("w-5 h-5 transition-transform group-hover:scale-110", isActive && "drop-shadow-[0_0_8px_rgba(0,229,255,0.6)]")} />
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                {'badge' in item && item.badge !== undefined && (
+                  <span className="ml-auto px-2 py-0.5 rounded-full bg-warning/20 border border-warning/40 text-warning text-[10px] font-bold font-mono min-w-[20px] text-center">
+                    {item.badge}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -103,7 +112,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   )}
                 >
                   <Icon className="w-5 h-5" />
-                  {item.label}
+                  <span className="flex-1">{item.label}</span>
+                  {'badge' in item && item.badge !== undefined && (
+                    <span className="px-2 py-0.5 rounded-full bg-warning/20 text-warning text-[10px] font-bold font-mono">
+                      {item.badge}
+                    </span>
+                  )}
                 </Link>
               );
             })}

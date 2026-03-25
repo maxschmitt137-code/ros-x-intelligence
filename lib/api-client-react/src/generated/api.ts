@@ -26,6 +26,7 @@ import type {
   Outcome,
   PipelineStats,
   UpdateCandidateInput,
+  UpdateCandidateStatusInput,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -548,6 +549,94 @@ export const useDeleteCandidate = <
   TContext
 > => {
   return useMutation(getDeleteCandidateMutationOptions(options));
+};
+
+/**
+ * @summary Update feedStatus (promote, park, reject)
+ */
+export const getUpdateCandidateStatusUrl = (id: number) => {
+  return `/api/candidates/${id}/status`;
+};
+
+export const updateCandidateStatus = async (
+  id: number,
+  updateCandidateStatusInput: UpdateCandidateStatusInput,
+  options?: RequestInit,
+): Promise<Candidate> => {
+  return customFetch<Candidate>(getUpdateCandidateStatusUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateCandidateStatusInput),
+  });
+};
+
+export const getUpdateCandidateStatusMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateCandidateStatus>>,
+    TError,
+    { id: number; data: BodyType<UpdateCandidateStatusInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateCandidateStatus>>,
+  TError,
+  { id: number; data: BodyType<UpdateCandidateStatusInput> },
+  TContext
+> => {
+  const mutationKey = ["updateCandidateStatus"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateCandidateStatus>>,
+    { id: number; data: BodyType<UpdateCandidateStatusInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateCandidateStatus(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateCandidateStatusMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateCandidateStatus>>
+>;
+export type UpdateCandidateStatusMutationBody =
+  BodyType<UpdateCandidateStatusInput>;
+export type UpdateCandidateStatusMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update feedStatus (promote, park, reject)
+ */
+export const useUpdateCandidateStatus = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateCandidateStatus>>,
+    TError,
+    { id: number; data: BodyType<UpdateCandidateStatusInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateCandidateStatus>>,
+  TError,
+  { id: number; data: BodyType<UpdateCandidateStatusInput> },
+  TContext
+> => {
+  return useMutation(getUpdateCandidateStatusMutationOptions(options));
 };
 
 /**

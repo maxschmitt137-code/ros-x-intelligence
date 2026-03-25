@@ -135,6 +135,37 @@ paths:
         "204":
           description: Deleted
 
+  /candidates/{id}/status:
+    patch:
+      operationId: updateCandidateStatus
+      tags: [candidates]
+      summary: Update feedStatus (promote, park, reject)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCandidateStatusInput"
+      responses:
+        "200":
+          description: Updated candidate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Candidate"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /candidates/{id}/outcomes:
     post:
       operationId: logOutcome
@@ -320,6 +351,18 @@ components:
           items:
             type: string
           description: Languages detected from real repos
+        feedStatus:
+          type: string
+          enum: [staged, active, parked, rejected]
+          description: Workflow status of the candidate
+        importedFromBucket:
+          type: string
+          nullable: true
+          description: Search bucket this candidate was found in
+        importedFromQuery:
+          type: string
+          nullable: true
+          description: Search query this candidate was found from
         createdAt:
           type: string
           format: date-time
@@ -342,6 +385,7 @@ components:
         - contactability
         - outreachPriority
         - placementEnergy
+        - feedStatus
         - createdAt
         - updatedAt
         - outcomesCount
@@ -402,6 +446,15 @@ components:
         - alphaScore
         - switchProbability
         - contactability
+
+    UpdateCandidateStatusInput:
+      type: object
+      properties:
+        feedStatus:
+          type: string
+          enum: [staged, active, parked, rejected]
+      required:
+        - feedStatus
 
     UpdateCandidateInput:
       type: object
@@ -480,6 +533,9 @@ components:
       properties:
         totalCandidates:
           type: integer
+        stagedCount:
+          type: integer
+          description: Candidates awaiting review in Inbox
         contactNow:
           type: integer
         warmUp:
@@ -502,8 +558,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Outcome"
+        queryScoreboard:
+          type: array
+          items:
+            $ref: "#/components/schemas/BucketScoreboardRow"
       required:
         - totalCandidates
+        - stagedCount
         - contactNow
         - warmUp
         - parked
@@ -512,6 +573,7 @@ components:
         - outcomeBreakdown
         - failurePatterns
         - recentOutcomes
+        - queryScoreboard
 
     FailurePattern:
       type: object
@@ -526,3 +588,32 @@ components:
         - pattern
         - count
         - percentage
+
+    BucketScoreboardRow:
+      type: object
+      properties:
+        bucket:
+          type: string
+        label:
+          type: string
+        totalFound:
+          type: integer
+        qualified:
+          type: integer
+        promoted:
+          type: integer
+        parked:
+          type: integer
+        rejected:
+          type: integer
+        staged:
+          type: integer
+      required:
+        - bucket
+        - label
+        - totalFound
+        - qualified
+        - promoted
+        - parked
+        - rejected
+        - staged

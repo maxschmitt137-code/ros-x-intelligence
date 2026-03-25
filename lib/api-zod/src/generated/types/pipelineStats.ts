@@ -5,12 +5,15 @@
  * ROS X Recruiting Intelligence API
  * OpenAPI spec version: 0.2.0
  */
+import type { BucketScoreboardRow } from "./bucketScoreboardRow";
 import type { FailurePattern } from "./failurePattern";
 import type { Outcome } from "./outcome";
 import type { PipelineStatsOutcomeBreakdown } from "./pipelineStatsOutcomeBreakdown";
 
 export interface PipelineStats {
   totalCandidates: number;
+  /** Candidates awaiting review in Inbox */
+  stagedCount: number;
   contactNow: number;
   warmUp: number;
   parked: number;
@@ -19,4 +22,5 @@ export interface PipelineStats {
   outcomeBreakdown: PipelineStatsOutcomeBreakdown;
   failurePatterns: FailurePattern[];
   recentOutcomes: Outcome[];
+  queryScoreboard: BucketScoreboardRow[];
 }
