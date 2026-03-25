@@ -64,6 +64,8 @@ export interface Candidate {
   importedFromBucket?: string | null;
   /** Search query this candidate was found from */
   importedFromQuery?: string | null;
+  /** Role template used when this candidate was imported */
+  importedWithRoleTemplateId?: number | null;
   createdAt: Date;
   updatedAt: Date;
   lastOutcomeType?: string | null;

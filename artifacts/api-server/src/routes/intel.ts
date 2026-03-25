@@ -140,6 +140,59 @@ router.get("/stats", async (_req, res) => {
     };
   }).filter((row) => row.totalFound > 0 || Object.keys(BUCKET_LABELS).includes(row.bucket));
 
+  // Query-level scoreboard: per-query stats for maximum attribution granularity
+  const queryLevelCandidates = candidates.filter((c) => c.importedFromQuery != null);
+  const queryStringSet = new Set(queryLevelCandidates.map((c) => c.importedFromQuery!));
+
+  const queryScoreboardByQuery = Array.from(queryStringSet).map((query) => {
+    const qCandidates = queryLevelCandidates.filter((c) => c.importedFromQuery === query);
+    const totalFound = qCandidates.length;
+    const qualified = qCandidates.filter((c) => (c.qualificationScore ?? 0) >= 60).length;
+    const promoted = qCandidates.filter((c) => c.feedStatus === "active").length;
+    const rejectedCount = qCandidates.filter((c) => c.feedStatus === "rejected").length;
+    const stagedInQuery = qCandidates.filter((c) => c.feedStatus === "staged").length;
+
+    const contacted = qCandidates.filter((c) => {
+      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
+      return cOutcomes.some((o) => CONTACTED_TYPES.has(o));
+    }).length;
+
+    const replied = qCandidates.filter((c) => {
+      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
+      return cOutcomes.some((o) => REPLIED_TYPES.has(o));
+    }).length;
+
+    const callBooked = qCandidates.filter((c) => {
+      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
+      return cOutcomes.some((o) => CALL_BOOKED_TYPES.has(o));
+    }).length;
+
+    const qualifiedRate = totalFound > 0 ? Math.round((qualified / totalFound) * 100) : 0;
+    const promotedRate = totalFound > 0 ? Math.round((promoted / totalFound) * 100) : 0;
+    const rejectedRate = totalFound > 0 ? Math.round((rejectedCount / totalFound) * 100) : 0;
+    const contactedRate = promoted > 0 ? Math.round((contacted / promoted) * 100) : 0;
+    const repliedRate = contacted > 0 ? Math.round((replied / contacted) * 100) : 0;
+    const callBookedRate = contacted > 0 ? Math.round((callBooked / contacted) * 100) : 0;
+
+    return {
+      query,
+      totalFound,
+      qualified,
+      promoted,
+      rejected: rejectedCount,
+      staged: stagedInQuery,
+      qualifiedRate,
+      promotedRate,
+      rejectedRate,
+      contacted,
+      replied,
+      callBooked,
+      contactedRate,
+      repliedRate,
+      callBookedRate,
+    };
+  }).sort((a, b) => b.totalFound - a.totalFound).slice(0, 20);
+
   res.json({
     totalCandidates,
     stagedCount,
@@ -152,6 +205,7 @@ router.get("/stats", async (_req, res) => {
     failurePatterns,
     recentOutcomes,
     queryScoreboard,
+    queryScoreboardByQuery,
   });
 });
 

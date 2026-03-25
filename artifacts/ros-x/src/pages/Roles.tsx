@@ -234,7 +234,7 @@ export default function Roles() {
   };
 
   const handleSeed = () => {
-    seedMutation.mutate({}, {
+    seedMutation.mutate(undefined as unknown as void, {
       onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/role-templates"] }),
     });
   };

@@ -728,12 +728,13 @@ router.post("/import", async (req, res) => {
     return;
   }
 
-  const { username, bucket, role, stack, sourceQuery } = req.body as {
+  const { username, bucket, role, stack, sourceQuery, roleTemplateId: importRoleTemplateId } = req.body as {
     username: string;
     bucket?: string;
     role?: string;
     stack?: string[];
     sourceQuery?: string;
+    roleTemplateId?: number;
   };
 
   if (!username) {
@@ -798,6 +799,7 @@ router.post("/import", async (req, res) => {
     feedStatus: "staged",
     importedFromBucket: bucket ?? null,
     importedFromQuery: sourceQuery ?? null,
+    importedWithRoleTemplateId: importRoleTemplateId ?? null,
     hookType: scores.hookType,
     bestChannel: scores.bestChannel,
     switchReason: scores.switchReason,

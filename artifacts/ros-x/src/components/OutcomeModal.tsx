@@ -7,6 +7,7 @@ type OutcomeModalProps = {
   candidateId: number;
   candidateName: string;
   querySource?: string | null;
+  roleTemplateId?: number | null;
   onClose: () => void;
 };
 
@@ -25,13 +26,13 @@ const OUTCOMES = [
   { type: "process_too_slow", label: "Process Too Slow", icon: Clock, color: "text-destructive", bg: "bg-destructive/10 border-destructive/20 hover:bg-destructive/20", group: "failure" },
 ] as const;
 
-export function OutcomeModal({ candidateId, candidateName, querySource, onClose }: OutcomeModalProps) {
+export function OutcomeModal({ candidateId, candidateName, querySource, roleTemplateId, onClose }: OutcomeModalProps) {
   const queryClient = useQueryClient();
   const logMutation = useLogOutcome();
 
   const handleLog = (type: LogOutcomeInputOutcomeType) => {
     logMutation.mutate(
-      { id: candidateId, data: { outcomeType: type, querySource: querySource ?? null } },
+      { id: candidateId, data: { outcomeType: type, querySource: querySource ?? null, roleTemplateId: roleTemplateId ?? null } },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: ["/api/candidates"] });

@@ -82,6 +82,7 @@ export const candidatesTable = pgTable("candidates", {
   feedStatus: feedStatusEnum("feed_status").notNull().default("active"),
   importedFromBucket: text("imported_from_bucket"),
   importedFromQuery: text("imported_from_query"),
+  importedWithRoleTemplateId: integer("imported_with_role_template_id"),
 
   hookType: text("hook_type"),
   bestChannel: text("best_channel"),

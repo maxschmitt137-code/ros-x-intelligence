@@ -171,7 +171,7 @@ function GitHubSearchSection({ onImported }: { onImported: () => void }) {
       const res = await fetch(`${import.meta.env.BASE_URL}api/github-search/import`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: r.username, bucket: selectedBucket, sourceQuery: lastQuery }),
+        body: JSON.stringify({ username: r.username, bucket: selectedBucket, sourceQuery: lastQuery, ...(selectedRoleTemplateId ? { roleTemplateId: selectedRoleTemplateId } : {}) }),
       });
       if (!res.ok) {
         const d = await res.json();

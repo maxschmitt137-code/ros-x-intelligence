@@ -476,6 +476,10 @@ components:
           type: string
           nullable: true
           description: Search query this candidate was found from
+        importedWithRoleTemplateId:
+          type: integer
+          nullable: true
+          description: Role template used when this candidate was imported
         createdAt:
           type: string
           format: date-time
@@ -782,6 +786,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BucketScoreboardRow"
+        queryScoreboardByQuery:
+          type: array
+          items:
+            $ref: "#/components/schemas/QueryScoreboardRow"
       required:
         - totalCandidates
         - stagedCount
@@ -794,6 +802,7 @@ components:
         - failurePatterns
         - recentOutcomes
         - queryScoreboard
+        - queryScoreboardByQuery
 
     FailurePattern:
       type: object
@@ -868,6 +877,57 @@ components:
         - rejected
         - staged
         - queriesRun
+        - qualifiedRate
+        - promotedRate
+        - rejectedRate
+        - contacted
+        - replied
+        - callBooked
+        - contactedRate
+        - repliedRate
+        - callBookedRate
+
+    QueryScoreboardRow:
+      type: object
+      properties:
+        query:
+          type: string
+          description: The raw search query string used in Scout
+        totalFound:
+          type: integer
+        qualified:
+          type: integer
+        promoted:
+          type: integer
+        rejected:
+          type: integer
+        staged:
+          type: integer
+        qualifiedRate:
+          type: integer
+        promotedRate:
+          type: integer
+        rejectedRate:
+          type: integer
+        contacted:
+          type: integer
+        replied:
+          type: integer
+        callBooked:
+          type: integer
+        contactedRate:
+          type: integer
+        repliedRate:
+          type: integer
+        callBookedRate:
+          type: integer
+      required:
+        - query
+        - totalFound
+        - qualified
+        - promoted
+        - rejected
+        - staged
         - qualifiedRate
         - promotedRate
         - rejectedRate

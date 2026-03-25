@@ -58,6 +58,7 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
     feedStatus: c.feedStatus,
     importedFromBucket: c.importedFromBucket ?? null,
     importedFromQuery: c.importedFromQuery ?? null,
+    importedWithRoleTemplateId: c.importedWithRoleTemplateId ?? null,
     hookType: c.hookType ?? null,
     bestChannel: c.bestChannel ?? null,
     switchReason: c.switchReason ?? null,

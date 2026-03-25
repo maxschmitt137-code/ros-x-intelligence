@@ -9,6 +9,7 @@ import type { BucketScoreboardRow } from "./bucketScoreboardRow";
 import type { FailurePattern } from "./failurePattern";
 import type { Outcome } from "./outcome";
 import type { PipelineStatsOutcomeBreakdown } from "./pipelineStatsOutcomeBreakdown";
+import type { QueryScoreboardRow } from "./queryScoreboardRow";
 
 export interface PipelineStats {
   totalCandidates: number;
@@ -23,4 +24,5 @@ export interface PipelineStats {
   failurePatterns: FailurePattern[];
   recentOutcomes: Outcome[];
   queryScoreboard: BucketScoreboardRow[];
+  queryScoreboardByQuery: QueryScoreboardRow[];
 }

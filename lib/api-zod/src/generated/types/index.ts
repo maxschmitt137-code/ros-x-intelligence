@@ -28,6 +28,7 @@ export * from "./outcome";
 export * from "./outcomeOutcomeType";
 export * from "./pipelineStats";
 export * from "./pipelineStatsOutcomeBreakdown";
+export * from "./queryScoreboardRow";
 export * from "./roleTemplate";
 export * from "./seedRoleTemplates200";
 export * from "./updateCandidateInput";

@@ -106,6 +106,10 @@ export const ListCandidatesResponseItem = zod.object({
     .string()
     .nullish()
     .describe("Search query this candidate was found from"),
+  importedWithRoleTemplateId: zod
+    .number()
+    .nullish()
+    .describe("Role template used when this candidate was imported"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -228,6 +232,10 @@ export const GetCandidateResponse = zod.object({
     .string()
     .nullish()
     .describe("Search query this candidate was found from"),
+  importedWithRoleTemplateId: zod
+    .number()
+    .nullish()
+    .describe("Role template used when this candidate was imported"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -330,6 +338,10 @@ export const UpdateCandidateResponse = zod.object({
     .string()
     .nullish()
     .describe("Search query this candidate was found from"),
+  importedWithRoleTemplateId: zod
+    .number()
+    .nullish()
+    .describe("Role template used when this candidate was imported"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -432,6 +444,10 @@ export const UpdateCandidateStatusResponse = zod.object({
     .string()
     .nullish()
     .describe("Search query this candidate was found from"),
+  importedWithRoleTemplateId: zod
+    .number()
+    .nullish()
+    .describe("Role template used when this candidate was imported"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -589,6 +605,25 @@ export const GetStatsResponse = zod.object({
       callBookedRate: zod
         .number()
         .describe("Percentage of contacted that booked a call"),
+    }),
+  ),
+  queryScoreboardByQuery: zod.array(
+    zod.object({
+      query: zod.string().describe("The raw search query string used in Scout"),
+      totalFound: zod.number(),
+      qualified: zod.number(),
+      promoted: zod.number(),
+      rejected: zod.number(),
+      staged: zod.number(),
+      qualifiedRate: zod.number(),
+      promotedRate: zod.number(),
+      rejectedRate: zod.number(),
+      contacted: zod.number(),
+      replied: zod.number(),
+      callBooked: zod.number(),
+      contactedRate: zod.number(),
+      repliedRate: zod.number(),
+      callBookedRate: zod.number(),
     }),
   ),
 });
