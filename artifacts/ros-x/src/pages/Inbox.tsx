@@ -298,11 +298,11 @@ function QueryScoreboard({ rows }: { rows: BucketScoreboardRow[] }) {
 
 export default function Inbox() {
   const queryClient = useQueryClient();
-  const { data: staged, isLoading, isFetching } = useListCandidates({ tab: "all" });
+  const { data: staged, isLoading, isFetching } = useListCandidates({ tab: "inbox" });
   const { data: stats } = useGetStats();
   const { mutate: updateStatus } = useUpdateCandidateStatus();
 
-  const stagedCandidates = (staged ?? []).filter((c) => c.feedStatus === "staged");
+  const stagedCandidates = staged ?? [];
 
   const handleAction = (id: number, status: "active" | "parked" | "rejected") => {
     updateStatus(

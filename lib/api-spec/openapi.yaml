@@ -39,7 +39,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [feed, pipeline, all]
+            enum: [feed, pipeline, inbox, all]
           description: Filter by view tab
         - name: state
           in: query

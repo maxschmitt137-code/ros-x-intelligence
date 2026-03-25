@@ -83,6 +83,8 @@ router.get("/", async (req, res) => {
     feedStatusFilter = ["active"];
   } else if (tabFilter === "pipeline") {
     feedStatusFilter = ["active", "parked"];
+  } else if (tabFilter === "inbox") {
+    feedStatusFilter = ["staged"];
   }
 
   // Sort by priorityScore (new engine) NULLS LAST, then outreachPriority for legacy rows

@@ -12,5 +12,6 @@ export type ListCandidatesTab =
 export const ListCandidatesTab = {
   feed: "feed",
   pipeline: "pipeline",
+  inbox: "inbox",
   all: "all",
 } as const;

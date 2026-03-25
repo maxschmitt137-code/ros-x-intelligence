@@ -19,7 +19,7 @@ export const HealthCheckResponse = zod.object({
  */
 export const ListCandidatesQueryParams = zod.object({
   tab: zod
-    .enum(["feed", "pipeline", "all"])
+    .enum(["feed", "pipeline", "inbox", "all"])
     .optional()
     .describe("Filter by view tab"),
   state: zod
