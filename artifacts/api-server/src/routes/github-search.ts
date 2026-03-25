@@ -183,7 +183,6 @@ function computeRedFlags(user: GitHubUser, repos: GitHubRepo[]): RedFlagResult {
 
 function scoreBio(bio: string | null): {
   switchProbability: number;
-  activationScore: number;
   state: string;
   switchReason: string;
   hookType: string;
@@ -244,10 +243,41 @@ function scoreBio(bio: string | null): {
   else if (sw >= 0.60) state = "OPENING";
   else if (sw >= 0.45) state = "OPENING";
 
-  // Activation score = switch probability + account age recency bonus (handled separately)
-  const activationScore = sw;
+  return { switchProbability: sw, state, switchReason, hookType, positiveSignals };
+}
 
-  return { switchProbability: sw, activationScore, state, switchReason, hookType, positiveSignals };
+// ─── ACTIVATION SCORE (bio signal + account recency + last activity) ──────────
+
+function computeActivationScore(
+  switchProbability: number,
+  accountCreatedAt: string | null,
+  repos: GitHubRepo[]
+): number {
+  let score = switchProbability;
+
+  // Account creation recency bonus
+  // Accounts created < 1 year ago → +0.10 (new accounts are more mobile)
+  // Accounts created 1–2 years ago → +0.05
+  if (accountCreatedAt) {
+    const ageMs = Date.now() - new Date(accountCreatedAt).getTime();
+    const ageYears = ageMs / (365.25 * 24 * 60 * 60 * 1000);
+    if (ageYears < 1) score = Math.min(score + 0.10, 1.0);
+    else if (ageYears < 2) score = Math.min(score + 0.05, 1.0);
+  }
+
+  // Recent repo activity bonus
+  // Pushed a repo in the last 30 days → +0.05 (actively building = moveable)
+  // Pushed in last 90 days → +0.03
+  if (repos.length > 0) {
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const hasVeryRecent = repos.some((r) => r.pushed_at && new Date(r.pushed_at).getTime() > thirtyDaysAgo);
+    const hasRecent = repos.some((r) => r.pushed_at && new Date(r.pushed_at).getTime() > ninetyDaysAgo);
+    if (hasVeryRecent) score = Math.min(score + 0.05, 1.0);
+    else if (hasRecent) score = Math.min(score + 0.03, 1.0);
+  }
+
+  return Math.round(score * 1000) / 1000;
 }
 
 // ─── QUALIFICATION SCORE ──────────────────────────────────────────────────────
@@ -405,6 +435,9 @@ function scoreProfile(user: GitHubUser, repos: GitHubRepo[], bucket: string): {
   // Bio scoring
   const bioResult = scoreBio(user.bio);
 
+  // Activation score: bio switch signals + account creation recency + last repo activity
+  const activationScore = computeActivationScore(bioResult.switchProbability, user.created_at, repos);
+
   // Red flags
   const { redFlagCount, redFlags } = computeRedFlags(user, repos);
 
@@ -426,7 +459,7 @@ function scoreProfile(user: GitHubUser, repos: GitHubRepo[], bucket: string): {
   else if (user.twitter_username) contactability = 0.45;
 
   // Priority score (new ranking metric)
-  const priorityScore = computePriorityScore(qualificationScore, bioResult.activationScore, contactability);
+  const priorityScore = computePriorityScore(qualificationScore, activationScore, contactability);
 
   // Best channel
   let bestChannel = "GitHub DM";
@@ -449,7 +482,7 @@ function scoreProfile(user: GitHubUser, repos: GitHubRepo[], bucket: string): {
   return {
     alphaScore,
     switchProbability: bioResult.switchProbability,
-    activationScore: bioResult.activationScore,
+    activationScore,
     contactability,
     qualificationScore,
     priorityScore,

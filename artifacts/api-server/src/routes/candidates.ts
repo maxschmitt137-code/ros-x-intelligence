@@ -69,8 +69,11 @@ router.get("/", async (req, res) => {
   const query = ListCandidatesQueryParams.safeParse(req.query);
   const stateFilter = query.success ? query.data.state : undefined;
 
-  // Sort by priorityScore (new engine) when available, fallback to outreachPriority
-  let candidates = await db.select().from(candidatesTable).orderBy(desc(candidatesTable.priorityScore), desc(candidatesTable.outreachPriority));
+  // Sort by priorityScore (new engine) NULLS LAST, then outreachPriority for legacy rows
+  let candidates = await db.select().from(candidatesTable).orderBy(
+    sql`${candidatesTable.priorityScore} DESC NULLS LAST`,
+    desc(candidatesTable.outreachPriority)
+  );
   if (stateFilter) {
     candidates = candidates.filter((c) => c.state === stateFilter);
   }
