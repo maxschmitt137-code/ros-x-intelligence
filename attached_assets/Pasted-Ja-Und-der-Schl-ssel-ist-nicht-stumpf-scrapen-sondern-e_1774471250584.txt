@@ -1,0 +1,184 @@
+Ja. Und der Schlüssel ist: nicht stumpf scrapen, sondern ein System bauen, das öffentlich sichtbare Signale, erlaubte APIs, manuelle Verifikation und saubere Priorisierung kombiniert. GitHub stellt öffentliche Suche, User- und Repo-Daten sowie REST-Endpunkte bereit; Reddit hat für freie OAuth-Nutzung eine dokumentierte Rate-Limit-Struktur von 100 Anfragen pro Minute pro Client; und bei LinkedIn ist aggressive Automatisierung bzw. Scraping klar risikobehaftet. Das heißt: Der nachhaltige Edge liegt in intelligenter Entdeckung + Bewertung + Kontaktlogik, nicht in blindem Massenzugriff.  
+
+1. Das Zielbild: Dark-Talent-Maschine statt Lead-Liste
+
+Die Maschine soll nicht einfach „Profile finden“, sondern vier Dinge gleichzeitig tun: erstens frühe Signale entdecken, zweitens Potenzial statt nur Lebenslauf bewerten, drittens den richtigen Moment für Ansprache erkennen und viertens aus jedem Kontakt lernen. Das passt besonders gut zu Tech-Talent, weil ein großer Teil der Entwickler bereits beschäftigt ist und damit eher passiv ist; im Stack Overflow Survey 2024 gaben 84 % an, beschäftigt, freiberuflich oder teilzeitbeschäftigt zu sein, und die Arbeitsumgebungen sind breit verteilt auf hybrid, remote und in-person, was regionale Arbitrage erleichtert.  
+
+2. Die wichtigste Grundregel
+
+Baue drei Ebenen statt einer: eine Discovery Engine zum Finden, eine Inference Engine zum Verstehen und eine Activation Engine zum Konvertieren. Greenhouse beschreibt Sourcing als den Prozess des Recherchierens, Identifizierens und Verbindens mit Talent; in der Praxis scheitern die meisten Teams daran, dass sie zu viel Zeit manuell auf Discovery verwenden und zu wenig auf Priorisierung und Follow-up. Greenhouse empfiehlt außerdem, Quellenleistung zu messen und Outreach systematisch zu testen; für passive Outreach-Kampagnen nennen sie 50 %+ Open Rate als brauchbare Basisgröße.  
+
+3. Discovery Engine: Wo du Talente systematisch findest
+
+3.1 GitHub
+
+GitHub ist für Entwickler die stärkste offene Quelle, weil du dort nicht nur Profile siehst, sondern Artefakte echten Denkens: Repos, Commits, Issues, Pull Requests, Kommentare, Stars, Themen und Follow-Signale. GitHub Code Search ist laut GitHub immer aktuell und versteht Code semantisch besser als reine Textsuche; zusätzlich kannst du in der offiziellen Suche nach Usern über Accountname, Vollname oder öffentliche E-Mail suchen und mit Qualifiers eingrenzen.  
+
+Die eigentliche Idee ist: Suche nicht zuerst nach Personen, sondern nach Mikro-Ökosystemen. Finde z. B. Repositories, Issues oder Topic-Cluster zu llm, retrieval, kubernetes, terraform, react, design-systems, rust, postgres, etl, mlops, computer-vision, embedded, security. Von dort gehst du in die aktiven Contributors, Issue-Autoren, Diskutanten und Follower der relevanten Maintainer. GitHub zeigt außerdem mit Stars und Follow-Funktionen explizit Interessens- und Aktivitätssignale an.  
+
+3.2 Stack Overflow
+
+Stack Overflow ist nicht primär zum „CV lesen“ interessant, sondern um zu sehen, wie jemand Probleme erklärt. Der Survey 2024 zeigt, dass die Stichprobe groß ist – über 65.000 Antworten aus 185 Ländern – und damit gut genug, um daraus Markt- und Präferenzsignale für Entwicklerrollen zu ziehen. Für dich ist Stack Overflow weniger eine Outreach-Plattform als ein Reasoning-Signal-Layer neben GitHub.  
+
+3.3 Reddit
+
+Reddit ist stark für frühe Nischen- und Wechsel-Signale: Frust mit Tools, Karrierezweifel, Fragen zu Gehältern, Tech-Stacks, Burnout, Branchenwechsel oder neuen Lernpfaden. Die Reddit Data API erlaubt freie OAuth-Nutzung mit dokumentierten Rate Limits; für kommerzielle Nutzung oder darüber hinausgehende Nutzung verweist Reddit auf separate Vereinbarungen. Das macht Reddit gut für frühe Themenradare, aber nicht für aggressives Massensourcing ohne saubere API-Strategie.  
+
+3.4 Jobs und Markt-Schmerz
+
+Parallel suchst du nicht nur Kandidaten, sondern auch Kundenschmerz. Greenhouse betont klassische externe und interne Sourcing-Kanäle, Third-Party-Jobboards, Referrals und Prospecting-Tools; in der Praxis heißt das: jede Rolle, die lange offen bleibt, jede wiederholt gepostete Stelle und jede Firma mit starkem Sourcing-Fokus ist ein möglicher Mandatskunde.  
+
+4. Nicht suchen wie Recruiter, sondern wie ein Quant
+
+Die beste Suche ist mehrstufig. Stufe 1 ist breit und billig: Topic-, Repo- und Community-Scanning. Stufe 2 ist Verdichtung: Wer taucht mehrfach in relevanten Kontexten auf? Wer kommentiert klug? Wer baut nicht nur, sondern erklärt? Stufe 3 ist Priorisierung: Wer zeigt seltene Kombinationen wie „starkes technisches Signal + verständliche Kommunikation + Aktivitätsmuster + erreichbarer Standort/Remote-Fit“? Das ist eine Inferenz aus GitHub-, Reddit- und Survey-Logik; GitHub und Stack Overflow liefern die Rohsignale, dein System macht daraus Ranglisten.  
+
+5. Die Signaltypen, die du extrahieren solltest
+	1.	Build-Signal: Repos, Commits, PRs, Releases, package contributions. GitHubs öffentliche Suche und REST-Daten reichen, um Aktivität und Themenbezug grob zu erfassen.  
+	2.	Reasoning-Signal: Issue-Kommentare, PR-Diskussionen, Stack Overflow Antworten, Reddit-Erklärungen. Das zeigt, wie jemand denkt, nicht nur, was er angibt. Die Nutzung von Stack Overflow als Reasoning-Layer ist eine Inferenz aus der Survey-Basis und der Natur der Plattform.  
+	3.	Taste-/Interest-Signal: GitHub Stars, Topics, gefolgte Maintainer, Community-Beteiligung. GitHub beschreibt Stars explizit als Interessenssignal.  
+	4.	Momentum-Signal: neue Aktivität, kürzliche Themenwechsel, neue Tech-Stacks, erhöhte Posting-Frequenz. GitHub Code Search ist „always up to date“, was für solche Momentum-Abfragen nützlich ist.  
+	5.	Switch-Signal: Karrierefragen auf Reddit, mehr Aktivität auf Karriere- oder Gehalts-Threads, neue Portfolio-/Bio-Updates, steigende Sichtbarkeit. Reddits API und Community-Signale sind hier relevant; die Ableitung als Wechselindikator ist eine modellhafte Inferenz.  
+
+6. Candidate Scoring: Nicht nur Skill, sondern Trajectory
+
+Dein Score sollte aus fünf Blöcken bestehen:
+
+A. Capability Score
+Wie gut ist die aktuelle Substanz? Repos, Qualität der Diskussionen, Komplexität der Themen.
+
+B. Trajectory Score
+Lernt die Person sichtbar schneller als der Durchschnitt? Wechselt sie auf modernere Tools? Nimmt die Schwierigkeit ihrer Themen zu?
+
+C. Communication Score
+Kann sie Probleme klar erklären? Das ist gerade für Teams extrem wertvoll.
+
+D. Availability / Switch Probability
+Ist sie wahrscheinlich offen – nicht zwingend aktiv suchend, aber offen für das richtige Timing?
+
+E. Match Context Score
+Passt sie zu einem konkreten Kunden, nicht nur zu einer abstrakten Rolle?
+
+Die Wissenschaft hier kommt indirekt dazu: Stack Overflow zeigt dir die Welt der Entwicklerpräferenzen und Arbeitsrealität; Greenhouse zeigt, dass aktive Messung und Kanalsteuerung wichtig sind; GitHub liefert öffentliche Artefakte. Dein echter Edge entsteht erst in der Gewichtung.  
+
+7. Das eigentliche Gold: Trigger statt Datenberge
+
+Die meisten Leute wollen tausende Profile sammeln. Schlauer ist es, Trigger-Events zu sammeln. Beispiele:
+	•	Person beteiligt sich plötzlich an neuen Themen-Clustern.
+	•	Person kommentiert in Karriere-, Tool-Frust- oder Gehaltsdiskussionen.
+	•	Person zeigt erhöhte öffentliche Aktivität nach langer Ruhe.
+	•	Firma posted wiederholt dieselbe Rolle oder verstärkt Prospecting.
+	•	Eine Rolle ist nach Wochen noch offen.
+
+Diese Trigger sind in der Praxis wertvoller als bloße Stammdaten, weil sie Timing liefern. Und Timing ist im passiven Sourcing oft entscheidender als rohe Profilqualität. Das ist eine Inferenz aus Greenhouse-Praxis zu passiven Kandidaten und aus der Plattformlogik, nicht eine einzelne direkte Studie.  
+
+8. Outreach: Wie du konvertierst statt nur kontaktierst
+
+Greenhouse empfiehlt für passive Kandidaten systematisches Testen von Outreach und nennt 50 %+ Open Rate als nützlichen Referenzwert. Daraus folgt: Deine Automation sollte nicht „eine Nachricht an alle“ senden, sondern pro Cluster unterschiedliche Hooks testen.  
+
+Die stärksten Hooks für Dark Talent sind meist nicht „Wir haben eine Stelle“, sondern:
+	1.	Recognition Hook
+„Ich habe gesehen, dass du in X/Y sehr präzise denkst/buildest.“
+	2.	Trajectory Hook
+„Du bist heute vielleicht nicht exakt im Zieltitel, aber dein Pattern passt ungewöhnlich gut auf die nächste Stufe.“
+	3.	Opportunity Hook
+„Die Rolle ist interessant, weil sie Skill A + B kombiniert, nicht wegen des Titels.“
+	4.	Asymmetric Value Hook
+„Ich glaube, du wirst in 12 Monaten für diesen Markt noch wertvoller sein – deswegen melde ich mich jetzt.“
+
+Das sind keine zitierten Sätze aus einer Quelle, sondern eine Inferenz aus passivem Sourcing, Timing und dem von Greenhouse beschriebenen Need für getestete, adaptierte Outreach-Templates.  
+
+9. Die beste Automatisierung ist halbautonom
+
+Vollautomatische Massenansprache ist selten der Edge. Besser ist ein halbautonomes System:
+	•	Maschine findet Kandidaten.
+	•	Maschine erzeugt Kurz-Dossiers.
+	•	Maschine schlägt Ansprachestrategie vor.
+	•	Mensch entscheidet bei Top-Prioritäten.
+	•	Maschine übernimmt Nachverfolgung, Erinnerungen, Sequenzen und Status.
+
+Das ist praktisch wichtig, weil Plattformen wie LinkedIn gegen aggressive Automation vorgehen und weil hochwertige passive Kandidaten meist auf Präzision besser reagieren als auf Volumen.  
+
+10. Die Datenbank, die du wirklich willst
+
+Nicht nur CRM. Du brauchst vier Tabellen:
+
+1. Person Graph
+Handle, Name, Signals, Themen, Activity, inferred skills, inferred style, contact status.
+
+2. Opportunity Graph
+Rollen, Kunden, Team-Kontext, Salary-Band, Dringlichkeit, Hidden-Need-Signale.
+
+3. Interaction Log
+Jede Nachricht, Antwortzeit, Kanal, Resonanz, Einwand, Outcome.
+
+4. Failure Database
+Warum keine Antwort? Warum abgesprungen? Warum Kunde nicht überzeugt? Warum Match falsch?
+
+Gerade diese Failure Database ist dein stärkster Moat, weil die meisten Tools Erfolge tracken, aber Fehlschläge nicht sauber strukturieren. Die Relevanz von Source-Messung und Kandidaten-Source-Reporting wird von Greenhouse ausdrücklich betont; du gehst nur eine Ebene tiefer und machst daraus Fehlerintelligenz.  
+
+11. Dark-Talent-Sourcing in einer skalierbaren Pipeline
+
+So würde ich es als Master-Struktur aufbauen:
+
+Phase A: Universe Mapping
+
+Erstelle für jede Zielrolle ein Themenuniversum: Technologien, Communities, Repo-Typen, Problemräume, Keywords, angrenzende Skills.
+
+Phase B: Community Harvesting
+
+Scanne GitHub Topics, relevante Repos, PR-Diskussionen, Reddit-Subreddits, Stack Overflow Tag-Welten.
+
+Phase C: Signal Extraction
+
+Extrahiere pro Person Aktivität, Themen, Kommunikationsstil, Momentum und potenzielle Erreichbarkeit.
+
+Phase D: Ranking
+
+Ordne nach trajectory × relevance × switch-likelihood × communication.
+
+Phase E: Human Review
+
+Top 20–50 Profile pro Woche händisch sichten.
+
+Phase F: Personalized Outreach
+
+Keine Bulk-Ansprache, sondern 3–5 Outreach-Archetypen testen.
+
+Phase G: Nurture
+
+Nicht-Antworter nicht wegwerfen; in Talent-Pool mit neuem Trigger zurückspielen.
+
+Phase H: Outcome Learning
+
+Jede Response, jede Conversion, jede Ablehnung als Trainingssignal speichern.
+
+Diese Pipeline ist eine Synthese aus offiziellen Plattformmöglichkeiten, Greenhouse-Sourcing-Logik und deinem Timing-/Behavior-Ansatz.  
+
+12. Der unterschätzte Hebel: Team-Matching statt Einzelperson-Matching
+
+Eine sehr starke Erweiterung ist, nicht nur Personen zu finden, sondern komplementäre Mikro-Teams. Wenn du z. B. auf GitHub/Reddit/Communities Leute mit passender Skill-Kombination und ähnlicher Arbeitslogik findest, kannst du nicht nur „einen Kandidaten“ anbieten, sondern z. B. ein kleines Delivery-Pod: Tech Lead + Infra + Frontend oder ML + Data + Product-minded Engineer. Das ist eine strategische Inferenz, aber sie passt perfekt zu deinem „Human Capital Markets“-Gedanken und ist marktseitig sehr stark, weil Firmen oft nicht an einer Person, sondern an Funktionsfähigkeit interessiert sind.
+
+13. Welche Rollen sich für den Start am besten eignen
+
+Für Dark-Talent-Sourcing eignen sich am besten Rollen, bei denen öffentliche Arbeitsartefakte sichtbar sind und die Nachfrage hoch ist: Software Engineering, DevOps, Data Engineering, ML/AI, Security, Product Design, teilweise Product/Analytics. Der Stack Overflow Survey bestätigt hohe Beschäftigung und breite Tech-Landschaften; GitHub liefert bei diesen Rollen die besten öffentlich sichtbaren Signale. Für klassische Office-Rollen ohne sichtbare digitale Artefakte ist der Edge geringer.  
+
+14. Was ich NICHT machen würde
+
+Ich würde nicht zuerst versuchen, LinkedIn brutal zu automatisieren. Das ist strategisch schwächer und risikoreicher. LinkedIn selbst weist auf Scraping-/Datenschutzrisiken hin, und der nachhaltigere Weg ist: LinkedIn eher als ergänzendes Verifikations- oder Contact-Layer nutzen, während GitHub, Reddit, Stack Overflow, Referrals und dein eigener Talent-Pool die Entdeckungsmaschine bilden.  
+
+15. Das eigentliche Endspiel
+
+Am Anfang suchst du Kandidaten. Später sucht dein System Wechselmomente. Dann suchst du nicht mehr „wer könnte passen“, sondern „wer wird in 30–90 Tagen offen sein und wohin“. Wenn du das mit sauberer Failure-Intelligence kombinierst, baust du kein Sourcer-Tool, sondern einen Switch-Probability-Marktcomputer für Talent.
+
+16. Mein ehrliches Urteil
+
+Ja, das lässt sich systematisch aufbauen. Der Edge kommt nicht aus geheimen Datenquellen, sondern aus fünf Dingen:
+	1.	GitHub/Reddit/Stack Overflow als frühe Signale.
+	2.	Greenhouse-artige Messdisziplin für Quelle, Outreach und Response.
+	3.	Halbautomatische statt dumme Vollautomation.
+	4.	Failure Database statt nur CRM.
+	5.	Timing-Modelle statt bloßer Profilsuche.
+
+Und genau diese Kombination sehe ich im Markt noch nicht sauber standardisiert. Die Plattformen und Sourcing-Tools existieren, aber die Behavioral-/Trajectory-/Failure-Schicht darüber ist das eigentliche Alpha.  
+
+Als nächsten Schritt kann ich dir daraus ein konkretes Operating Model v1 machen: mit Rollen, Datenfeldern, Score-Logik, Outreach-Archetypen und einer 14-Tage-Execution-Struktur.

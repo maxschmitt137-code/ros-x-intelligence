@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ROS X Scout</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;-webkit-font-smoothing:antialiased;}
+:root{
+  --bg:#050710;--s1:#0a0d1c;--s2:#0f1328;--s3:#151a34;--s4:#1b2040;
+  --bd:rgba(255,255,255,.07);--bd2:rgba(255,255,255,.13);
+  --tx:#edf0ff;--tx2:#aab4d8;--m1:#252e55;--m2:#3d4870;--m3:#7888b8;
+  --bl:#3d5cff;--bl2:#6680ff;--cy:#15c8c8;
+  --gn:#15d870;--ye:#e8c030;--or:#e87830;--rd:#e84040;--pk:#c838d8;
+  --gbl:rgba(61,92,255,.12);--ggn:rgba(21,216,112,.08);
+  --grd:rgba(232,64,64,.08);--gye:rgba(232,192,48,.08);
+}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);font-size:14px;line-height:1.5;overflow-x:hidden;}
+
+/* VIEWS */
+.view{display:none;min-height:100vh;flex-direction:column;}
+.view.active{display:flex;}
+
+/* TOPBAR */
+.topbar{
+position:sticky;top:0;z-index:40;
+background:rgba(5,7,16,.93);backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);
+border-bottom:1px solid var(–bd);padding:13px 18px 11px;
+display:flex;align-items:center;justify-content:space-between;flex-shrink:0;
+}
+.brand{display:flex;align-items:center;gap:10px;}
+.brand-mark{
+width:32px;height:32px;border-radius:9px;
+background:linear-gradient(135deg,var(–bl),var(–cy));
+display:flex;align-items:center;justify-content:center;
+font-family:‘Playfair Display’,serif;font-size:15px;font-weight:700;color:#fff;
+box-shadow:0 0 20px rgba(61,92,255,.55);
+}
+.brand-name{font-family:‘Playfair Display’,serif;font-size:18px;font-weight:700;}
+.brand-sub{font-size:10px;color:var(–m2);letter-spacing:.07em;text-transform:uppercase;}
+.back-btn{
+background:none;border:none;color:var(–bl2);font-size:13px;font-weight:500;
+font-family:‘DM Sans’,sans-serif;cursor:pointer;
+display:flex;align-items:center;gap:5px;padding:4px;
+}
+.back-btn:active{opacity:.7;}
+
+/* SCROLL */
+.content{flex:1;padding:14px 16px 36px;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+
+/* FORM */
+.field{margin-bottom:13px;}
+.flbl{
+font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+color:var(–m2);margin-bottom:6px;display:flex;align-items:center;gap:6px;
+}
+.freq{color:var(–rd);font-size:13px;}
+input[type=text],input[type=url],textarea,select{
+width:100%;background:var(–s2);border:1px solid var(–bd);border-radius:10px;
+padding:11px 13px;color:var(–tx);font-family:‘DM Sans’,sans-serif;font-size:14px;
+outline:none;transition:border-color .13s;-webkit-appearance:none;appearance:none;
+}
+input:focus,textarea:focus,select:focus{border-color:var(–bl);}
+input::placeholder,textarea::placeholder{color:var(–m1);}
+textarea{resize:none;line-height:1.6;}
+select{
+background-image:url(“data:image/svg+xml,%3Csvg xmlns=‘http://www.w3.org/2000/svg’ width=‘12’ height=‘12’ viewBox=‘0 0 24 24’ fill=‘none’ stroke=’%233d4870’ stroke-width=‘2’%3E%3Cpath d=‘M6 9l6 6 6-6’/%3E%3C/svg%3E”);
+background-repeat:no-repeat;background-position:right 12px center;padding-right:36px;
+}
+select option{background:var(–s2);}
+
+/* SLIDERS */
+input[type=range]{
+width:100%;-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;
+background:var(–s4);outline:none;border:none;padding:0;
+}
+input[type=range]::-webkit-slider-thumb{
+-webkit-appearance:none;width:22px;height:22px;border-radius:50%;
+background:var(–bl2);box-shadow:0 0 12px rgba(61,92,255,.5);cursor:pointer;transition:transform .1s;
+}
+input[type=range]::-webkit-slider-thumb:active{transform:scale(1.2);}
+.slider-lbl{display:flex;justify-content:space-between;font-size:10px;color:var(–m1);margin-top:3px;}
+.sval{
+text-align:right;font-family:‘DM Mono’,monospace;
+font-size:13px;font-weight:500;color:var(–bl2);margin-bottom:4px;
+}
+
+/* CHIPS */
+.chips{display:flex;flex-wrap:wrap;gap:6px;}
+.chip{
+padding:6px 12px;border-radius:20px;font-size:12px;font-weight:500;
+cursor:pointer;transition:all .12s;border:1px solid var(–bd);
+background:var(–s2);color:var(–m3);user-select:none;
+}
+.chip:active{transform:scale(.96);}
+.chip.sel{background:var(–gbl);border-color:rgba(61,92,255,.4);color:var(–bl2);}
+.chip.sel-gn{background:var(–ggn);border-color:rgba(21,216,112,.3);color:var(–gn);}
+.chip.sel-rd{background:var(–grd);border-color:rgba(232,64,64,.28);color:var(–rd);}
+.chip.sel-ye{background:var(–gye);border-color:rgba(232,192,48,.28);color:var(–ye);}
+
+/* PLACEMENT ENERGY METER */
+.pe-meter{
+background:linear-gradient(130deg,rgba(61,92,255,.09),rgba(21,216,112,.05));
+border:1px solid rgba(61,92,255,.22);border-radius:13px;padding:14px;margin-bottom:14px;
+}
+.pe-top{display:flex;align-items:flex-end;gap:10px;margin-bottom:6px;}
+.pe-score{
+font-family:‘Playfair Display’,serif;font-size:52px;font-weight:700;
+letter-spacing:-.03em;line-height:1;
+}
+.pe-badge{
+padding:4px 10px;border-radius:6px;font-size:11px;font-weight:700;
+text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;
+}
+.pe-bar{height:6px;background:var(–s4);border-radius:3px;overflow:hidden;margin-bottom:9px;}
+.pe-fill{height:100%;border-radius:3px;transition:width .7s cubic-bezier(.34,1.56,.64,1);}
+.pe-formula{
+font-size:10px;color:var(–m2);font-family:‘DM Mono’,monospace;
+padding:7px 10px;background:rgba(0,0,0,.25);border-radius:7px;margin-bottom:8px;
+}
+.pe-breakdown{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.pe-item{background:rgba(0,0,0,.2);border-radius:7px;padding:8px 10px;}
+.pe-item-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(–m2);margin-bottom:2px;}
+.pe-item-val{font-family:‘DM Mono’,monospace;font-size:15px;font-weight:500;}
+.pe-insight{
+font-size:11px;color:var(–m3);margin-top:8px;padding:8px 10px;
+background:rgba(255,255,255,.03);border-radius:7px;border-left:2px solid var(–bl);
+line-height:1.6;
+}
+
+/* SECTION LABEL */
+.slbl{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(–m2);margin-bottom:9px;}
+
+/* CARD */
+.card{background:var(–s1);border:1px solid var(–bd);border-radius:14px;overflow:hidden;margin-bottom:11px;}
+.cp{padding:14px;}
+
+/* BUTTONS */
+.btn{
+display:flex;align-items:center;justify-content:center;gap:7px;
+padding:13px 18px;border-radius:12px;font-family:‘DM Sans’,sans-serif;
+font-size:14px;font-weight:600;cursor:pointer;transition:all .13s;border:none;width:100%;
+}
+.btn:active{transform:scale(.98);}
+.btn-p{background:linear-gradient(135deg,var(–bl),var(–bl2));color:#fff;box-shadow:0 4px 20px rgba(61,92,255,.38);}
+.btn-s{background:var(–s2);color:var(–m3);border:1px solid var(–bd);}
+
+/* LIST CARDS */
+.scout-card{
+background:var(–s1);border:1px solid var(–bd);border-radius:13px;overflow:hidden;
+margin-bottom:10px;cursor:pointer;transition:border-color .13s;
+animation:up .35s ease both;
+}
+.scout-card:active{transform:scale(.99);}
+.sc-head{padding:13px 14px;display:flex;align-items:flex-start;gap:11px;}
+.sc-av{
+width:42px;height:42px;border-radius:50%;
+display:flex;align-items:center;justify-content:center;
+font-weight:700;color:#fff;font-size:13px;flex-shrink:0;
+}
+.sc-info{flex:1;min-width:0;}
+.sc-name{font-size:14px;font-weight:600;margin-bottom:2px;}
+.sc-meta{font-size:11px;color:var(–m2);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sc-tags{display:flex;gap:5px;flex-wrap:wrap;}
+.tag{font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:.04em;}
+.tag-bl{background:rgba(61,92,255,.18);color:var(–bl2);}
+.tag-gn{background:rgba(21,216,112,.18);color:var(–gn);}
+.tag-ye{background:rgba(232,192,48,.14);color:var(–ye);}
+.tag-rd{background:rgba(232,64,64,.16);color:var(–rd);}
+.tag-cy{background:rgba(21,200,200,.16);color:var(–cy);}
+.tag-pk{background:rgba(200,56,216,.16);color:var(–pk);}
+.tag-or{background:rgba(232,120,48,.16);color:var(–or);}
+.sc-right{text-align:right;flex-shrink:0;}
+.sc-pe{font-family:‘Playfair Display’,serif;font-size:26px;font-weight:700;line-height:1;margin-bottom:2px;}
+.sc-pe-lbl{font-size:9px;color:var(–m2);text-transform:uppercase;letter-spacing:.05em;}
+.sc-footer{
+border-top:1px solid var(–bd);padding:9px 14px;
+background:rgba(255,255,255,.016);
+display:flex;align-items:center;justify-content:space-between;
+}
+.sc-state-lbl{font-size:11px;color:var(–m2);}
+.sc-action-lbl{
+font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
+padding:3px 8px;border-radius:5px;
+}
+
+/* STAT GRID */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px;}
+.stat{background:var(–s1);border:1px solid var(–bd);border-radius:12px;padding:12px 13px;}
+.stat-lbl{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(–m2);}
+.stat-val{font-family:‘Playfair Display’,serif;font-size:28px;font-weight:700;margin:3px 0 2px;}
+
+/* STATE TRANSITION */
+.state-track{display:flex;align-items:center;gap:4px;flex-wrap:wrap;}
+.state-node{
+padding:5px 10px;border-radius:20px;font-size:11px;font-weight:600;
+border:1px solid;cursor:pointer;transition:all .13s;
+}
+.state-node:active{transform:scale(.96);}
+.state-arrow{color:var(–m1);font-size:12px;flex-shrink:0;}
+
+/* DETAIL */
+.d-hero{padding:18px 16px 14px;border-bottom:1px solid var(–bd);}
+.d-av{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;margin-bottom:12px;}
+.d-name{font-family:‘Playfair Display’,serif;font-size:22px;font-weight:700;margin-bottom:3px;}
+.d-meta{font-size:12px;color:var(–m2);margin-bottom:10px;}
+.score-trio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px;}
+.strio{background:var(–s2);border:1px solid var(–bd);border-radius:10px;padding:10px;text-align:center;}
+.strio-val{font-family:‘Playfair Display’,serif;font-size:22px;font-weight:700;}
+.strio-lbl{font-size:9px;color:var(–m2);text-transform:uppercase;letter-spacing:.05em;}
+
+/* FORMULA DISPLAY */
+.formula-box{
+background:var(–s2);border:1px solid var(–bd);border-radius:10px;
+padding:12px 13px;margin-bottom:10px;
+font-size:12px;color:var(–m3);line-height:1.7;
+font-family:‘DM Mono’,monospace;
+}
+.formula-box strong{color:var(–tx2);}
+
+/* OUTREACH DRAFT */
+.draft-box{
+background:var(–s2);border:1px solid var(–bd);border-radius:10px;
+padding:13px;font-size:12px;color:var(–m3);
+white-space:pre-wrap;line-height:1.75;
+font-family:‘DM Mono’,monospace;margin-bottom:8px;
+}
+.qa-row{display:flex;gap:7px;flex-wrap:wrap;}
+.qa{
+padding:7px 12px;border-radius:9px;font-size:11px;font-weight:500;
+cursor:pointer;transition:all .12s;border:1px solid var(–bd);
+background:var(–s2);color:var(–m3);display:flex;align-items:center;gap:5px;
+}
+.qa:active{transform:scale(.96);}
+
+/* INTEL */
+.intel-bar-row{display:flex;align-items:center;gap:9px;margin-bottom:6px;}
+.intel-bar-lbl{font-size:12px;color:var(–tx2);width:150px;flex-shrink:0;}
+.intel-bar-track{flex:1;height:5px;background:var(–s4);border-radius:3px;overflow:hidden;}
+.intel-bar-fill{height:100%;border-radius:3px;transition:width .8s ease;}
+.intel-bar-val{font-size:12px;font-weight:600;width:20px;text-align:right;}
+
+/* EMPTY */
+.empty{text-align:center;padding:60px 20px;color:var(–m1);}
+.empty-ico{font-size:48px;margin-bottom:14px;opacity:.4;}
+.empty h3{font-family:‘Playfair Display’,serif;font-size:20px;color:var(–m2);margin-bottom:6px;}
+.empty p{font-size:13px;line-height:1.65;color:var(–m1);}
+
+/* INSIGHT PANEL */
+.ip{
+background:linear-gradient(130deg,rgba(61,92,255,.09),rgba(21,200,200,.05));
+border:1px solid rgba(61,92,255,.2);border-radius:12px;padding:13px;margin-bottom:11px;
+}
+.ip-title{font-family:‘Playfair Display’,serif;font-size:14px;font-weight:700;margin-bottom:5px;}
+.ip-body{font-size:12px;color:var(–m3);line-height:1.65;}
+.ip-body strong{color:var(–tx);}
+
+/* BOTTOM NAV */
+.bnav{
+position:fixed;bottom:0;left:0;right:0;
+background:rgba(5,7,16,.96);backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);
+border-top:1px solid var(–bd);display:flex;
+padding:8px 0 max(10px,env(safe-area-inset-bottom));z-index:50;
+}
+.bn{
+flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+cursor:pointer;padding:4px 0;border:none;background:none;font-family:‘DM Sans’,sans-serif;
+position:relative;
+}
+.bn svg,.bn span{color:var(–m1);transition:color .15s;}
+.bn.active svg,.bn.active span{color:var(–bl2);}
+.bn span{font-size:10px;font-weight:500;}
+.bn-pip{
+position:absolute;top:2px;right:calc(50% - 14px);
+width:5px;height:5px;border-radius:50%;background:var(–gn);border:1.5px solid var(–bg);
+}
+
+/* TOAST */
+.toast{
+position:fixed;bottom:76px;left:50%;transform:translateX(-50%) translateY(80px);
+background:var(–s3);border:1px solid var(–bd2);border-radius:12px;
+padding:11px 18px;font-size:12px;font-weight:500;
+box-shadow:0 8px 32px rgba(0,0,0,.75);z-index:999;
+max-width:320px;width:calc(100% - 32px);
+opacity:0;transition:all .3s cubic-bezier(.34,1.56,.64,1);text-align:center;
+}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1;}
+
+/* FAB */
+.fab{
+position:fixed;bottom:76px;right:18px;z-index:60;
+width:56px;height:56px;border-radius:50%;border:none;
+background:linear-gradient(135deg,var(–bl),var(–cy));color:#fff;
+font-size:26px;cursor:pointer;
+box-shadow:0 4px 24px rgba(61,92,255,.6);
+display:flex;align-items:center;justify-content:center;
+transition:transform .13s;
+}
+.fab:active{transform:scale(.92);}
+
+/* ANIM */
+@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+</style>
+
+</head>
+<body>
+
+<!-- ══ LIST VIEW ══════════════════════════════ -->
+
+<div class="view active" id="v-list">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">R</div>
+      <div>
+        <div class="brand-name">ROS X Scout</div>
+        <div class="brand-sub">Human State Ledger</div>
+      </div>
+    </div>
+  </div>
+  <div class="content" style="padding-bottom:90px">
+    <div class="stats" id="stats-grid">
+      <div class="stat"><div class="stat-lbl">Gescouted</div><div class="stat-val" id="s-total" style="color:var(--bl2)">0</div></div>
+      <div class="stat"><div class="stat-lbl">Jetzt handeln</div><div class="stat-val" id="s-hot" style="color:var(--gn)">0</div></div>
+      <div class="stat"><div class="stat-lbl">Avg. PE Score</div><div class="stat-val" id="s-avg" style="color:var(--ye)">—</div></div>
+      <div class="stat"><div class="stat-lbl">Talent Pool</div><div class="stat-val" id="s-pool" style="color:var(--m2)">0</div></div>
+    </div>
+    <div id="list-wrap"></div>
+  </div>
+  <button class="fab" onclick="goAdd()">+</button>
+  <div class="bnav">
+    <button class="bn active" id="bn-list" onclick="nav('list',this)">
+      <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 014-4h4a4 4 0 014 4v2M16 3.13a4 4 0 010 7.75"/></svg>
+      <span>Kandidaten</span>
+      <div class="bn-pip" id="list-pip" style="display:none"></div>
+    </button>
+    <button class="bn" id="bn-intel" onclick="nav('intel',this)">
+      <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+      <span>Intelligence</span>
+    </button>
+  </div>
+</div>
+
+<!-- ══ ADD VIEW ════════════════════════════════ -->
+
+<div class="view" id="v-add">
+  <div class="topbar">
+    <button class="back-btn" onclick="goList()">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Zuruck
+    </button>
+    <div style="font-family:'Playfair Display',serif;font-size:16px;font-weight:700;">Neuer Scout</div>
+    <div style="width:60px"></div>
+  </div>
+  <div class="content" style="padding-bottom:30px">
+
+```
+<!-- 1: WHO -->
+<div class="card"><div class="cp">
+  <div class="slbl">1 · Identitat</div>
+  <div class="field">
+    <div class="flbl">Name / Handle <span class="freq">*</span></div>
+    <input type="text" id="f-name" placeholder="@maxbuilder oder Max Weber">
+  </div>
+  <div class="field">
+    <div class="flbl">Wo entdeckt</div>
+    <div class="chips" id="ch-source">
+      <div class="chip" data-v="github" onclick="toggle(this,'source')">GitHub</div>
+      <div class="chip" data-v="instagram" onclick="toggle(this,'source')">Instagram</div>
+      <div class="chip" data-v="linkedin" onclick="toggle(this,'source')">LinkedIn</div>
+      <div class="chip" data-v="twitter" onclick="toggle(this,'source')">Twitter/X</div>
+      <div class="chip" data-v="reddit" onclick="toggle(this,'source')">Reddit</div>
+      <div class="chip" data-v="discord" onclick="toggle(this,'source')">Discord</div>
+      <div class="chip" data-v="malt" onclick="toggle(this,'source')">Malt</div>
+      <div class="chip" data-v="upwork" onclick="toggle(this,'source')">Upwork</div>
+      <div class="chip" data-v="referral" onclick="toggle(this,'source')">Referral</div>
+      <div class="chip" data-v="gesprach" onclick="toggle(this,'source')">Gesprach</div>
+      <div class="chip" data-v="meetup" onclick="toggle(this,'source')">Meetup</div>
+      <div class="chip" data-v="tiktok" onclick="toggle(this,'source')">TikTok</div>
+      <div class="chip" data-v="replit" onclick="toggle(this,'source')">Replit</div>
+      <div class="chip" data-v="producthunt" onclick="toggle(this,'source')">ProductHunt</div>
+    </div>
+  </div>
+  <div class="field">
+    <div class="flbl">Profil-Link</div>
+    <input type="url" id="f-url" placeholder="https://...">
+  </div>
+  <div class="field" style="margin:0">
+    <div class="flbl">Standort</div>
+    <input type="text" id="f-location" placeholder="Dusseldorf / Remote Poland">
+  </div>
+</div></div>
+
+<!-- 2: THREE-LAYER TYPING -->
+<div class="card"><div class="cp">
+  <div class="slbl">2 · Drei-Ebenen-Typisierung</div>
+
+  <div class="field">
+    <div class="flbl">Ebene A — Strukturtyp (wer ist diese Person?)</div>
+    <div class="chips" id="ch-struct">
+      <div class="chip" data-v="underutilized_freelancer" onclick="solo(this,'struct')">Schleppend Selbstständig</div>
+      <div class="chip" data-v="hidden_operator" onclick="solo(this,'struct')">Hidden Operator</div>
+      <div class="chip" data-v="plateau_senior" onclick="solo(this,'struct')">Plateau Senior</div>
+      <div class="chip" data-v="post_layoff" onclick="solo(this,'struct')">Post-Layoff</div>
+      <div class="chip" data-v="silent_highperformer" onclick="solo(this,'struct')">Silent Highperformer</div>
+      <div class="chip" data-v="identity_switcher" onclick="solo(this,'struct')">Identity Switcher</div>
+      <div class="chip" data-v="burnout_escape" onclick="solo(this,'struct')">Burnout Escape</div>
+      <div class="chip" data-v="indie_builder" onclick="solo(this,'struct')">Indie Builder</div>
+      <div class="chip" data-v="geo_arbitrage" onclick="solo(this,'struct')">Geo-Arbitrage</div>
+      <div class="chip" data-v="vibe_programmer" onclick="solo(this,'struct')">Vibe Programmer</div>
+      <div class="chip" data-v="career_switcher" onclick="solo(this,'struct')">Career Switcher</div>
+      <div class="chip" data-v="academic" onclick="solo(this,'struct')">Akademiker Overqualified</div>
+      <div class="chip" data-v="prestige_chaser" onclick="solo(this,'struct')">Prestige Chaser</div>
+      <div class="chip" data-v="loyal_leaver" onclick="solo(this,'struct')">Loyaler der geht</div>
+    </div>
+  </div>
+
+  <div class="field">
+    <div class="flbl">Ebene B — State-Typ (in welchem Zustand?)</div>
+    <div class="chips" id="ch-state">
+      <div class="chip" data-v="closed" onclick="solo(this,'state')">Closed</div>
+      <div class="chip" data-v="restless" onclick="solo(this,'state')">Restless</div>
+      <div class="chip" data-v="frustrated" onclick="solo(this,'state')">Frustrated</div>
+      <div class="chip" data-v="quietly_open" onclick="solo(this,'state')">Quietly Open</div>
+      <div class="chip" data-v="testing_market" onclick="solo(this,'state')">Testing Market</div>
+      <div class="chip" data-v="financially_pressured" onclick="solo(this,'state')">Financially Pressured</div>
+      <div class="chip" data-v="status_hungry" onclick="solo(this,'state')">Status Hungry</div>
+      <div class="chip" data-v="burnout_escape_s" onclick="solo(this,'state')">Burnout Escape</div>
+      <div class="chip" data-v="rebuilding" onclick="solo(this,'state')">Rebuilding</div>
+      <div class="chip" data-v="ready_to_jump" onclick="solo(this,'state')">Ready to Jump</div>
+    </div>
+  </div>
+
+  <div class="field" style="margin:0">
+    <div class="flbl">Ebene C — Motion-Typ (wohin bewegt er sich?)</div>
+    <div class="chips" id="ch-motion">
+      <div class="chip" data-v="upward" onclick="solo(this,'motion')">Upward</div>
+      <div class="chip" data-v="sideways" onclick="solo(this,'motion')">Sideways</div>
+      <div class="chip" data-v="escaping" onclick="solo(this,'motion')">Escaping</div>
+      <div class="chip" data-v="reinventing" onclick="solo(this,'motion')">Reinventing</div>
+      <div class="chip" data-v="consolidating" onclick="solo(this,'motion')">Consolidating</div>
+      <div class="chip" data-v="searching" onclick="solo(this,'motion')">Searching</div>
+      <div class="chip" data-v="stalling" onclick="solo(this,'motion')">Stalling</div>
+      <div class="chip" data-v="breaking_out" onclick="solo(this,'motion')">Breaking Out</div>
+    </div>
+  </div>
+</div></div>
+
+<!-- 3: PLACEMENT ENERGY FORMULA -->
+<div class="card"><div class="cp">
+  <div class="slbl">3 · Placement Energy Score</div>
+  <div class="pe-meter" id="pe-meter">
+    <div class="pe-top">
+      <div class="pe-score" id="pe-display" style="color:var(--m2)">—</div>
+      <div>
+        <div class="pe-badge" id="pe-badge" style="background:rgba(50,60,100,.3);color:var(--m2)">—</div>
+      </div>
+    </div>
+    <div class="pe-bar"><div class="pe-fill" id="pe-fill" style="width:0%;background:var(--m1)"></div></div>
+    <div class="pe-formula" id="pe-formula">PE = (ActualValue - PerceivedValue) × StateReadiness × TimingAccuracy</div>
+    <div class="pe-breakdown" id="pe-breakdown"></div>
+    <div class="pe-insight" id="pe-insight" style="display:none"></div>
+  </div>
+
+  <div class="field">
+    <div class="flbl">Actual Value (echtes Konnen)</div>
+    <div class="sval"><span id="v-actual">5</span>/10</div>
+    <input type="range" id="s-actual" min="0" max="10" value="5" oninput="slide('actual',this.value)">
+    <div class="slider-lbl"><span>Schwach</span><span>Solide</span><span>Exzellent</span></div>
+  </div>
+
+  <div class="field">
+    <div class="flbl">Perceived Value (Marktbild jetzt)</div>
+    <div class="sval"><span id="v-perceived">5</span>/10</div>
+    <input type="range" id="s-perceived" min="0" max="10" value="5" oninput="slide('perceived',this.value)">
+    <div class="slider-lbl"><span>Unsichtbar</span><span>Mittel</span><span>Sehr sichtbar</span></div>
+  </div>
+
+  <div class="field">
+    <div class="flbl">State Readiness (innere Offenheit)</div>
+    <div class="sval"><span id="v-readiness">5</span>/10</div>
+    <input type="range" id="s-readiness" min="0" max="10" value="5" oninput="slide('readiness',this.value)">
+    <div class="slider-lbl"><span>Closed</span><span>Warming</span><span>Urgent</span></div>
+  </div>
+
+  <div class="field" style="margin:0">
+    <div class="flbl">Timing Accuracy (Fenster-Qualitat)</div>
+    <div class="sval"><span id="v-timing">5</span>/10</div>
+    <input type="range" id="s-timing" min="0" max="10" value="5" oninput="slide('timing',this.value)">
+    <div class="slider-lbl"><span>Falsch</span><span>Gut</span><span>Perfekt</span></div>
+  </div>
+</div></div>
+
+<!-- 4: VALUE GAP -->
+<div class="card"><div class="cp">
+  <div class="slbl">4 · Value Gap Analysis</div>
+  <div class="field">
+    <div class="flbl">Actual Value — worin ist diese Person wirklich stark?</div>
+    <textarea id="f-actual-desc" rows="2" placeholder="Konkret. Nicht allgemein. z.B. 'Baut skalierbare APIs in TypeScript, denkt in Systemen, schneller als sein Titel suggeriert'"></textarea>
+  </div>
+  <div class="field">
+    <div class="flbl">Perceived Value — wie sieht der Markt sie gerade?</div>
+    <textarea id="f-perceived-desc" rows="2" placeholder="z.B. 'Normaler Freelancer ohne starkes Profil, unter Marktpreis, wird als Junior gelesen'"></textarea>
+  </div>
+  <div class="field" style="margin:0">
+    <div class="flbl">Identity Gap — die Lucke in einem Satz</div>
+    <textarea id="f-gap" rows="2" placeholder="z.B. 'Macht Senior-Arbeit, nennt sich Mid. Markt zahlt 60k, konnte 90k bekommen'"></textarea>
+  </div>
+</div></div>
+
+<!-- 5: PRESSURE & PSYCHOLOGY -->
+<div class="card"><div class="cp">
+  <div class="slbl">5 · Pressure & Psychologie</div>
+  <div class="field">
+    <div class="flbl">Pressure Source (Hauptdruck)</div>
+    <div class="chips" id="ch-pressure">
+      <div class="chip sel-rd" data-v="money" onclick="toggle(this,'pressure')">Geld/Gehalt</div>
+      <div class="chip sel-rd" data-v="boredom" onclick="toggle(this,'pressure')">Langeweile</div>
+      <div class="chip sel-rd" data-v="status" onclick="toggle(this,'pressure')">Status</div>
+      <div class="chip sel-rd" data-v="freedom" onclick="toggle(this,'pressure')">Freiheitsdrang</div>
+      <div class="chip sel-rd" data-v="burnout_p" onclick="toggle(this,'pressure')">Burnout</div>
+      <div class="chip sel-rd" data-v="no_growth" onclick="toggle(this,'pressure')">Kein Wachstum</div>
+      <div class="chip sel-rd" data-v="blocked" onclick="toggle(this,'pressure')">Karriereblockade</div>
+      <div class="chip sel-rd" data-v="bad_manager" onclick="toggle(this,'pressure')">Schlechter Chef</div>
+      <div class="chip sel-rd" data-v="fear" onclick="toggle(this,'pressure')">Angst</div>
+      <div class="chip sel-rd" data-v="mission" onclick="toggle(this,'pressure')">Sinnsuche</div>
+      <div class="chip sel-rd" data-v="recognition" onclick="toggle(this,'pressure')">Nicht gesehen</div>
+      <div class="chip sel-rd" data-v="layoff_threat" onclick="toggle(this,'pressure')">Layoff-Gefahr</div>
+    </div>
+  </div>
+  <div class="field">
+    <div class="flbl">Motivations-Typ</div>
+    <div class="chips" id="ch-motiv">
+      <div class="chip" data-v="autonomy" onclick="toggle(this,'motiv')">Autonomie</div>
+      <div class="chip" data-v="money_m" onclick="toggle(this,'motiv')">Geld</div>
+      <div class="chip" data-v="growth" onclick="toggle(this,'motiv')">Wachstum</div>
+      <div class="chip" data-v="recognition_m" onclick="toggle(this,'motiv')">Anerkennung</div>
+      <div class="chip" data-v="security" onclick="toggle(this,'motiv')">Sicherheit</div>
+      <div class="chip" data-v="mission_m" onclick="toggle(this,'motiv')">Mission</div>
+      <div class="chip" data-v="remote" onclick="toggle(this,'motiv')">Remote/Freiheit</div>
+      <div class="chip" data-v="status_m" onclick="toggle(this,'motiv')">Status</div>
+      <div class="chip" data-v="impact" onclick="toggle(this,'motiv')">Impact</div>
+    </div>
+  </div>
+  <div class="field" style="margin:0">
+    <div class="flbl">Optionality (wie viele echte Alternativen?)</div>
+    <div class="chips" id="ch-optionality">
+      <div class="chip sel-gn" data-v="low" onclick="solo(this,'optionality')">Niedrig — ideal</div>
+      <div class="chip" data-v="medium" onclick="solo(this,'optionality')">Mittel</div>
+      <div class="chip sel-rd" data-v="high" onclick="solo(this,'optionality')">Hoch — Konkurrenz</div>
+    </div>
+  </div>
+</div></div>
+
+<!-- 6: ZUSTANDSMOMENT -->
+<div class="card"><div class="cp">
+  <div class="slbl">6 · Zustandsmoment</div>
+  <div class="field">
+    <div class="flbl">Aktueller innerer Zustand — ein Satz</div>
+    <textarea id="f-state-desc" rows="2" placeholder="z.B. 'Macht viel, wird nicht gesehen. Wartet auf den richtigen Anstoss.'"></textarea>
+  </div>
+  <div class="field">
+    <div class="flbl">Trigger der den Zustand ausgelost hat</div>
+    <div class="chips" id="ch-trigger">
+      <div class="chip" data-v="salary_talk" onclick="toggle(this,'trigger')">Gehaltsgesprach</div>
+      <div class="chip" data-v="new_manager" onclick="toggle(this,'trigger')">Neuer Chef</div>
+      <div class="chip" data-v="project_end" onclick="toggle(this,'trigger')">Projekt beendet</div>
+      <div class="chip" data-v="layoff_env" onclick="toggle(this,'trigger')">Layoffs im Umfeld</div>
+      <div class="chip" data-v="stagnation" onclick="toggle(this,'trigger')">2+ Jahre kein Wachstum</div>
+      <div class="chip" data-v="freelance_start" onclick="toggle(this,'trigger')">Freelance gestartet</div>
+      <div class="chip" data-v="side_project" onclick="toggle(this,'trigger')">Side Project ohne Traktion</div>
+      <div class="chip" data-v="personal_change" onclick="toggle(this,'trigger')">Personliche Veranderung</div>
+      <div class="chip" data-v="too_big" onclick="toggle(this,'trigger')">Zu gross geworden</div>
+      <div class="chip" data-v="peer_move" onclick="toggle(this,'trigger')">Kollege gewechselt</div>
+    </div>
+  </div>
+  <div class="field">
+    <div class="flbl">State Transition — wo steht diese Person?</div>
+    <div class="state-track" id="ch-transition">
+      <div class="state-node" data-v="closed" onclick="solo(this,'transition')" style="border-color:rgba(232,64,64,.3);color:var(--rd)">Closed</div>
+      <div class="state-arrow">→</div>
+      <div class="state-node" data-v="restless" onclick="solo(this,'transition')" style="border-color:rgba(232,192,48,.28);color:var(--ye)">Restless</div>
+      <div class="state-arrow">→</div>
+      <div class="state-node" data-v="warming" onclick="solo(this,'transition')" style="border-color:rgba(232,120,48,.28);color:var(--or)">Warming</div>
+      <div class="state-arrow">→</div>
+      <div class="state-node" data-v="open" onclick="solo(this,'transition')" style="border-color:rgba(61,92,255,.4);color:var(--bl2)">Open</div>
+      <div class="state-arrow">→</div>
+      <div class="state-node" data-v="urgent" onclick="solo(this,'transition')" style="border-color:rgba(21,216,112,.4);color:var(--gn)">Urgent</div>
+    </div>
+  </div>
+  <div class="field" style="margin:0">
+    <div class="flbl">Tech Stack</div>
+    <input type="text" id="f-stack" placeholder="PHP, TypeScript, Kubernetes...">
+  </div>
+</div></div>
+
+<!-- 7: OUTREACH STRATEGY -->
+<div class="card"><div class="cp">
+  <div class="slbl">7 · Outreach-Strategie</div>
+  <div class="field">
+    <div class="flbl">Bester Hook</div>
+    <div class="chips" id="ch-hook">
+      <div class="chip" data-v="work_recognition" onclick="solo(this,'hook')">Arbeit anerkennen</div>
+      <div class="chip" data-v="gap_awareness" onclick="solo(this,'hook')">Gap aufzeigen</div>
+      <div class="chip" data-v="market_value" onclick="solo(this,'hook')">Marktwert</div>
+      <div class="chip" data-v="distribution_fix" onclick="solo(this,'hook')">Distribution fix</div>
+      <div class="chip" data-v="trajectory" onclick="solo(this,'hook')">Trajectory</div>
+      <div class="chip" data-v="remote_freedom" onclick="solo(this,'hook')">Remote/Freiheit</div>
+      <div class="chip" data-v="better_conditions" onclick="solo(this,'hook')">Bessere Bedingungen</div>
+      <div class="chip" data-v="mission" onclick="solo(this,'hook')">Mission/Sinn</div>
+      <div class="chip" data-v="stability" onclick="solo(this,'hook')">Stabilitat</div>
+      <div class="chip" data-v="identity_new" onclick="solo(this,'hook')">Neue Identitat</div>
+    </div>
+  </div>
+  <div class="field">
+    <div class="flbl">Kanal</div>
+    <div class="chips" id="ch-channel">
+      <div class="chip" data-v="email" onclick="solo(this,'channel')">Email</div>
+      <div class="chip" data-v="linkedin" onclick="solo(this,'channel')">LinkedIn</div>
+      <div class="chip" data-v="github" onclick="solo(this,'channel')">GitHub</div>
+      <div class="chip" data-v="instagram" onclick="solo(this,'channel')">Instagram</div>
+      <div class="chip" data-v="twitter" onclick="solo(this,'channel')">Twitter/X</div>
+      <div class="chip" data-v="referral" onclick="solo(this,'channel')">Warm Intro</div>
+      <div class="chip" data-v="discord" onclick="solo(this,'channel')">Discord</div>
+    </div>
+  </div>
+  <div class="field">
+    <div class="flbl">Contact Window</div>
+    <div class="chips" id="ch-window">
+      <div class="chip sel-gn" data-v="now" onclick="solo(this,'window')">Jetzt</div>
+      <div class="chip" data-v="this_week" onclick="solo(this,'window')">Diese Woche</div>
+      <div class="chip" data-v="after_event" onclick="solo(this,'window')">Nach Event X</div>
+      <div class="chip" data-v="30_days" onclick="solo(this,'window')">30 Tage</div>
+      <div class="chip" data-v="90_days" onclick="solo(this,'window')">90 Tage beobachten</div>
+      <div class="chip sel-rd" data-v="park" onclick="solo(this,'window')">Noch nicht</div>
+    </div>
+  </div>
+  <div class="field" style="margin:0">
+    <div class="flbl">Notiz / Beobachtung</div>
+    <textarea id="f-note" rows="3" placeholder="Was hat dich aufmerksam gemacht? Erste Intuition. Was darf man nicht vergessen?"></textarea>
+  </div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
+  <button class="btn btn-p" onclick="save()">Scout speichern</button>
+  <button class="btn btn-s" onclick="goList()">Abbrechen</button>
+</div>
+```
+
+  </div>
+</div>
+
+<!-- ══ DETAIL VIEW ══════════════════════════════ -->
+
+<div class="view" id="v-detail">
+  <div class="topbar">
+    <button class="back-btn" onclick="goList()">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Zuruck
+    </button>
+    <div id="d-topname" style="font-family:'Playfair Display',serif;font-size:16px;font-weight:700;"></div>
+    <button onclick="delScout()" style="background:none;border:none;color:var(--rd);font-size:12px;font-weight:500;font-family:'DM Sans',sans-serif;cursor:pointer;">Loschen</button>
+  </div>
+  <div class="content" id="d-content" style="padding:0 0 30px"></div>
+</div>
+
+<!-- ══ INTEL VIEW ════════════════════════════════ -->
+
+<div class="view" id="v-intel">
+  <div class="topbar">
+    <button class="back-btn" onclick="goList()">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Zuruck
+    </button>
+    <div style="font-family:'Playfair Display',serif;font-size:16px;font-weight:700;">Intelligence</div>
+    <div style="width:60px"></div>
+  </div>
+  <div class="content" id="intel-content" style="padding-bottom:30px">
+    <div class="empty">
+      <div class="empty-ico">📊</div>
+      <h3>Noch keine Muster</h3>
+      <p>Scoutek mindestens 3 Kandidaten.</p>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────
+let DB = JSON.parse(localStorage.getItem('rosx_v2')||'[]');
+let SL = {actual:5, perceived:5, readiness:5, timing:5};
+let SEL = {};
+let activeDetail = null;
+
+const GRADS = [
+  'linear-gradient(135deg,#3d5cff,#15c8c8)',
+  'linear-gradient(135deg,#c838d8,#3d5cff)',
+  'linear-gradient(135deg,#15d870,#15c8c8)',
+  'linear-gradient(135deg,#e87830,#e8c030)',
+  'linear-gradient(135deg,#c838d8,#15c8c8)',
+  'linear-gradient(135deg,#3d5cff,#15d870)',
+  'linear-gradient(135deg,#e84040,#e87830)',
+];
+function grad(n){let h=0;for(let c of(n||'X'))h=h*31+c.charCodeAt(0);return GRADS[Math.abs(h)%GRADS.length];}
+function ini(n){if(!n)return'?';const p=n.replace('@','').split(/\s+/);return p.length>=2?(p[0][0]+p[1][0]).toUpperCase():n.replace('@','').slice(0,2).toUpperCase();}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+// ── VIEWS ──────────────────────────────────────────────────
+function goList(){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('v-list').classList.add('active');
+  renderList();
+  document.querySelectorAll('.bn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('bn-list').classList.add('active');
+}
+function goAdd(){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('v-add').classList.add('active');
+  resetForm();
+}
+function goDetail(id){
+  activeDetail=id;
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('v-detail').classList.add('active');
+  renderDetail(id);
+}
+function nav(id,btn){
+  if(id==='list'){goList();return;}
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('v-'+id).classList.add('active');
+  document.querySelectorAll('.bn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if(id==='intel')renderIntel();
+}
+
+// ── CHIPS ──────────────────────────────────────────────────
+function toggle(el,grp){
+  el.classList.toggle('sel');
+  if(!SEL[grp])SEL[grp]=[];
+  const v=el.dataset.v, i=SEL[grp].indexOf(v);
+  if(i>=0)SEL[grp].splice(i,1);else SEL[grp].push(v);
+}
+function solo(el,grp){
+  el.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('sel','sel-gn','sel-rd','sel-ye'));
+  el.classList.add('sel');
+  SEL[grp]=[el.dataset.v];
+}
+
+// ── SLIDERS ────────────────────────────────────────────────
+function slide(k,v){
+  SL[k]=parseInt(v);
+  document.getElementById('v-'+k).textContent=v;
+  calcPE();
+}
+
+function calcPE(){
+  const actual=SL.actual;
+  const perceived=SL.perceived;
+  const readiness=SL.readiness;
+  const timing=SL.timing;
+
+  // Placement Energy = (Actual - Perceived) × Readiness × Timing
+  // Normalized: gap 0-10, readiness 0-1, timing 0-1
+  const gap=Math.max(0,actual-perceived); // 0-10
+  const pe=Math.round(gap*readiness*timing/10*10); // 0-100
+
+  const el=document.getElementById('pe-display');
+  const badge=document.getElementById('pe-badge');
+  const fill=document.getElementById('pe-fill');
+  const formula=document.getElementById('pe-formula');
+  const breakdown=document.getElementById('pe-breakdown');
+  const insight=document.getElementById('pe-insight');
+
+  let color,bg,label;
+  if(pe>=70){color='var(--gn)';bg='rgba(21,216,112,.15)';label='JETZT HANDELN';}
+  else if(pe>=45){color='var(--ye)';bg='rgba(232,192,48,.13)';label='DIESE WOCHE';}
+  else if(pe>=20){color='var(--bl2)';bg='rgba(61,92,255,.13)';label='NURTURE';}
+  else{color='var(--m2)';bg='rgba(50,60,100,.2)';label='POOL';}
+
+  el.textContent=pe;
+  el.style.color=color;
+  badge.textContent=label;
+  badge.style.background=bg;
+  badge.style.color=color;
+  fill.style.width=pe+'%';
+  fill.style.background=pe>=70?'linear-gradient(90deg,var(--gn),var(--cy))':pe>=45?'linear-gradient(90deg,var(--ye),var(--or))':'linear-gradient(90deg,var(--bl),var(--bl2))';
+
+  formula.textContent=`PE = (${actual} - ${perceived}) × ${readiness} × ${timing} / 10 = ${pe}`;
+
+  breakdown.innerHTML=`
+    <div class="pe-item"><div class="pe-item-lbl">Actual Value</div><div class="pe-item-val" style="color:var(--gn)">${actual}/10</div></div>
+    <div class="pe-item"><div class="pe-item-lbl">Perceived</div><div class="pe-item-val" style="color:var(--rd)">${perceived}/10</div></div>
+    <div class="pe-item"><div class="pe-item-lbl">Gap</div><div class="pe-item-val" style="color:var(--ye)">${gap}/10</div></div>
+    <div class="pe-item"><div class="pe-item-lbl">Readiness</div><div class="pe-item-val" style="color:var(--bl2)">${readiness}/10</div></div>
+  `;
+
+  insight.style.display='block';
+  insight.textContent=getPEInsight(pe,gap,SL.readiness,SL.timing);
+  return pe;
+}
+
+function getPEInsight(pe,gap,readiness,timing){
+  if(gap===0)return'Kein Identity Gap erkannt. Entweder fair bewertet oder zu wenig Kontext.';
+  if(pe>=70){
+    if(timing>=8)return'Optimales Fenster + hoher Gap. Kontaktiere heute.';
+    if(readiness>=8)return'Sehr offen + starker Gap. Jetzt ist der Moment.';
+    return'Starke Spannung, gutes Timing. Sofortige Aktion empfohlen.';
+  }
+  if(pe>=45){
+    if(readiness<5)return'Guter Gap aber noch nicht offen genug. Erst warmen, dann pitchen.';
+    return'Solides Potenzial. Warme Ansprache diese Woche.';
+  }
+  if(pe>=20){
+    if(gap>=5)return'Gap vorhanden, aber Timing oder Offenheit noch nicht da. Beobachten.';
+    return'Schwacher Gap. Mehr Kontext sammeln bevor Outreach.';
+  }
+  return'Zu fruhe Phase. In Talent Pool, in 90 Tagen revisiten.';
+}
+
+// ── SAVE ───────────────────────────────────────────────────
+function save(){
+  const name=document.getElementById('f-name').value.trim();
+  if(!name){toast('Name ist Pflicht');return;}
+  const pe=calcPE();
+  const scout={
+    id:Date.now().toString(),
+    name,
+    url:document.getElementById('f-url').value.trim(),
+    location:document.getElementById('f-location').value.trim(),
+    stack:document.getElementById('f-stack').value.trim(),
+    actual_desc:document.getElementById('f-actual-desc').value.trim(),
+    perceived_desc:document.getElementById('f-perceived-desc').value.trim(),
+    gap_desc:document.getElementById('f-gap').value.trim(),
+    state_desc:document.getElementById('f-state-desc').value.trim(),
+    note:document.getElementById('f-note').value.trim(),
+    struct:(SEL.struct||[])[0]||'',
+    state_type:(SEL.state||[])[0]||'',
+    motion:(SEL.motion||[])[0]||'',
+    transition:(SEL.transition||[])[0]||'',
+    source:SEL.source||[],
+    pressure:SEL.pressure||[],
+    motivations:SEL.motiv||[],
+    triggers:SEL.trigger||[],
+    optionality:(SEL.optionality||[])[0]||'',
+    hook:(SEL.hook||[])[0]||'',
+    channel:(SEL.channel||[])[0]||'',
+    window:(SEL.window||[])[0]||'',
+    sliders:{...SL},
+    pe,
+    created:new Date().toISOString(),
+    outcome:null,
+  };
+  DB.unshift(scout);
+  localStorage.setItem('rosx_v2',JSON.stringify(DB));
+  toast('Scout gespeichert');
+  goList();
+}
+
+// ── RESET ──────────────────────────────────────────────────
+function resetForm(){
+  ['f-name','f-url','f-location','f-stack','f-actual-desc','f-perceived-desc','f-gap','f-state-desc','f-note'].forEach(id=>{
+    const el=document.getElementById(id);if(el)el.value='';
+  });
+  ['s-actual','s-perceived','s-readiness','s-timing'].forEach(id=>{
+    const el=document.getElementById(id);if(el)el.value=5;
+  });
+  ['v-actual','v-perceived','v-readiness','v-timing'].forEach(id=>{
+    const el=document.getElementById(id);if(el)el.textContent='5';
+  });
+  SL={actual:5,perceived:5,readiness:5,timing:5};
+  SEL={};
+  document.querySelectorAll('.chip.sel,.chip.sel-gn,.chip.sel-rd,.chip.sel-ye').forEach(c=>c.classList.remove('sel','sel-gn','sel-rd','sel-ye'));
+  calcPE();
+}
+
+// ── LIST ───────────────────────────────────────────────────
+const STRUCT_LABELS={
+  underutilized_freelancer:'Schleppend Selbst.',hidden_operator:'Hidden Operator',
+  plateau_senior:'Plateau Senior',post_layoff:'Post-Layoff',
+  silent_highperformer:'Silent HP',identity_switcher:'Identity Switch',
+  burnout_escape:'Burnout Escape',indie_builder:'Indie Builder',
+  geo_arbitrage:'Geo Arbitrage',vibe_programmer:'Vibe Programmer',
+  career_switcher:'Career Switch',academic:'Academic',
+  prestige_chaser:'Prestige Chaser',loyal_leaver:'Loyaler',
+};
+const STATE_LABELS={
+  closed:'Closed',restless:'Restless',frustrated:'Frustrated',
+  quietly_open:'Quietly Open',testing_market:'Testing Market',
+  financially_pressured:'Fin. Pressured',status_hungry:'Status Hungry',
+  burnout_escape_s:'Burnout',rebuilding:'Rebuilding',ready_to_jump:'Ready to Jump',
+};
+const MOTION_LABELS={
+  upward:'↑ Upward',sideways:'→ Sideways',escaping:'Escaping',
+  reinventing:'Reinventing',consolidating:'Consolidating',searching:'Searching',
+  stalling:'Stalling',breaking_out:'Breaking Out',
+};
+const TRANSITION_COLORS={
+  closed:'var(--rd)',restless:'var(--ye)',warming:'var(--or)',
+  open:'var(--bl2)',urgent:'var(--gn)',
+};
+
+function peStyle(pe){
+  if(pe>=70)return{c:'var(--gn)',l:'JETZT',bs:'background:rgba(21,216,112,.14);color:var(--gn)'};
+  if(pe>=45)return{c:'var(--ye)',l:'BALD',bs:'background:rgba(232,192,48,.12);color:var(--ye)'};
+  if(pe>=20)return{c:'var(--bl2)',l:'NURTURE',bs:'background:rgba(61,92,255,.12);color:var(--bl2)'};
+  return{c:'var(--m2)',l:'POOL',bs:'background:rgba(40,50,90,.2);color:var(--m2)'};
+}
+
+function renderList(){
+  const wrap=document.getElementById('list-wrap');
+  const hot=DB.filter(s=>s.pe>=70).length;
+  const pool=DB.filter(s=>s.pe<20).length;
+  const avg=DB.length?Math.round(DB.reduce((a,s)=>a+s.pe,0)/DB.length):'—';
+  document.getElementById('s-total').textContent=DB.length;
+  document.getElementById('s-hot').textContent=hot;
+  document.getElementById('s-avg').textContent=avg;
+  document.getElementById('s-pool').textContent=pool;
+  document.getElementById('list-pip').style.display=hot>0?'':'none';
+
+  if(!DB.length){
+    wrap.innerHTML=`<div class="empty"><div class="empty-ico">🔭</div><h3>Noch keine Kandidaten</h3><p>Tippe + um deinen ersten Scout-Eintrag zu erfassen.</p></div>`;
+    return;
+  }
+  const sorted=[...DB].sort((a,b)=>b.pe-a.pe);
+  wrap.innerHTML=sorted.map((s,i)=>{
+    const {c,l,bs}=peStyle(s.pe);
+    const g=grad(s.name);
+    const transColor=TRANSITION_COLORS[s.transition]||'var(--m2)';
+    return`<div class="scout-card" style="animation-delay:${i*.05}s" onclick="goDetail('${s.id}')">
+      <div class="sc-head">
+        <div class="sc-av" style="background:${g}">${ini(s.name)}</div>
+        <div class="sc-info">
+          <div class="sc-name">${esc(s.name)}</div>
+          <div class="sc-meta">${esc(s.location||'?')}${s.stack?' · '+esc(s.stack.split(',')[0]):''}</div>
+          <div class="sc-tags">
+            ${s.struct?`<div class="tag tag-cy">${STRUCT_LABELS[s.struct]||s.struct}</div>`:''}
+            ${s.state_type?`<div class="tag tag-ye">${STATE_LABELS[s.state_type]||s.state_type}</div>`:''}
+            ${s.motion?`<div class="tag tag-bl">${MOTION_LABELS[s.motion]||s.motion}</div>`:''}
+          </div>
+        </div>
+        <div class="sc-right">
+          <div class="sc-pe" style="color:${c}">${s.pe}</div>
+          <div class="sc-pe-lbl">PE Score</div>
+        </div>
+      </div>
+      <div class="sc-footer">
+        <div class="sc-state-lbl">${s.transition?`<span style="color:${transColor};font-weight:600">${s.transition.toUpperCase()}</span>`:'<em style="color:var(--m1)">Kein State</em>'} ${s.note?'· '+esc(s.note.slice(0,40))+(s.note.length>40?'…':''):''}</div>
+        <div class="sc-action-lbl" style="${bs}">${l}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── DETAIL ─────────────────────────────────────────────────
+function renderDetail(id){
+  const s=DB.find(x=>x.id===id);if(!s)return;
+  const g=grad(s.name);
+  const {c,l}=peStyle(s.pe);
+  document.getElementById('d-topname').textContent=s.name;
+
+  const gap=Math.max(0,s.sliders.actual-s.sliders.perceived);
+  const draft=genDraft(s);
+
+  document.getElementById('d-content').innerHTML=`
+  <div class="d-hero">
+    <div class="d-av" style="background:${g}">${ini(s.name)}</div>
+    <div class="d-name">${esc(s.name)}</div>
+    <div class="d-meta">${esc(s.location||'?')}${s.url?` · <a href="${esc(s.url)}" target="_blank" style="color:var(--bl2)">Profil</a>`:''}</div>
+    <div class="sc-tags" style="margin-bottom:12px">
+      ${s.struct?`<div class="tag tag-cy">${STRUCT_LABELS[s.struct]||s.struct}</div>`:''}
+      ${s.state_type?`<div class="tag tag-ye">${STATE_LABELS[s.state_type]||s.state_type}</div>`:''}
+      ${s.motion?`<div class="tag tag-bl">${MOTION_LABELS[s.motion]||s.motion}</div>`:''}
+      ${(s.source||[]).slice(0,2).map(x=>`<div class="tag tag-or">${x}</div>`).join('')}
+    </div>
+    <div class="score-trio">
+      <div class="strio"><div class="strio-val" style="color:${c}">${s.pe}</div><div class="strio-lbl">PE Score</div></div>
+      <div class="strio"><div class="strio-val" style="color:var(--gn)">${s.sliders.actual}/10</div><div class="strio-lbl">Actual Val.</div></div>
+      <div class="strio"><div class="strio-val" style="color:var(--ye)">${gap}/10</div><div class="strio-lbl">Gap</div></div>
+    </div>
+    <div class="formula-box">
+      PE = (<strong>${s.sliders.actual}</strong> - <strong>${s.sliders.perceived}</strong>) × <strong>${s.sliders.readiness}</strong> × <strong>${s.sliders.timing}</strong> / 10 = <strong style="color:${c}">${s.pe}</strong><br>
+      Zustand: <strong style="color:${TRANSITION_COLORS[s.transition]||'var(--m2)'}">${s.transition?.toUpperCase()||'?'}</strong> · Optionality: <strong>${s.optionality||'?'}</strong>
+    </div>
+  </div>
+
+  ${s.gap_desc?`<div style="padding:13px 16px;border-bottom:1px solid var(--bd)">
+    <div class="slbl" style="margin-bottom:8px">Identity Gap</div>
+    <div class="ip"><div class="ip-body">${esc(s.gap_desc)}</div></div>
+    ${s.actual_desc?`<div style="font-size:11px;color:var(--m2);margin-bottom:3px">Actual:</div><div style="font-size:12px;color:var(--tx2);margin-bottom:8px">${esc(s.actual_desc)}</div>`:''}
+    ${s.perceived_desc?`<div style="font-size:11px;color:var(--m2);margin-bottom:3px">Perceived:</div><div style="font-size:12px;color:var(--tx2)">${esc(s.perceived_desc)}</div>`:''}
+  </div>`:''}
+
+  ${s.state_desc?`<div style="padding:13px 16px;border-bottom:1px solid var(--bd)">
+    <div class="slbl" style="margin-bottom:6px">Zustandsmoment</div>
+    <div style="font-size:13px;color:var(--tx2);line-height:1.65">${esc(s.state_desc)}</div>
+    ${s.triggers?.length?`<div style="margin-top:8px;display:flex;gap:5px;flex-wrap:wrap">${s.triggers.map(t=>`<div class="tag tag-ye">${esc(t)}</div>`).join('')}</div>`:''}
+  </div>`:''}
+
+  <div style="padding:13px 16px;border-bottom:1px solid var(--bd)">
+    <div class="slbl" style="margin-bottom:8px">Outreach-Entwurf</div>
+    <div class="draft-box">${esc(draft)}</div>
+    <div class="qa-row">
+      <div class="qa" onclick="copyTxt(${JSON.stringify(draft)})">📋 Kopieren</div>
+      ${s.url?`<div class="qa" onclick="window.open('${esc(s.url)}','_blank')">→ Profil</div>`:''}
+    </div>
+  </div>
+
+  ${s.pressure?.length||s.motivations?.length?`<div style="padding:13px 16px;border-bottom:1px solid var(--bd)">
+    <div class="slbl" style="margin-bottom:8px">Psychologie</div>
+    ${s.pressure?.length?`<div style="margin-bottom:6px"><span style="font-size:11px;color:var(--m2)">Druck: </span>${s.pressure.map(p=>`<span style="color:var(--rd);font-size:12px">${esc(p)} </span>`).join('')}</div>`:''}
+    ${s.motivations?.length?`<div><span style="font-size:11px;color:var(--m2)">Motivation: </span>${s.motivations.map(m=>`<span style="color:var(--bl2);font-size:12px">${esc(m)} </span>`).join('')}</div>`:''}
+  </div>`:''}
+
+  ${s.note?`<div style="padding:13px 16px;border-bottom:1px solid var(--bd)">
+    <div class="slbl" style="margin-bottom:6px">Notiz</div>
+    <div style="font-size:13px;color:var(--m3);line-height:1.65">${esc(s.note)}</div>
+  </div>`:''}
+
+  <div style="padding:13px 16px">
+    <div class="slbl" style="margin-bottom:9px">Outcome</div>
+    <div class="qa-row">
+      <div class="qa" onclick="setOut('${id}','contacted')" style="color:var(--bl2)">✓ Kontaktiert</div>
+      <div class="qa" onclick="setOut('${id}','interested')" style="color:var(--gn)">Interessiert</div>
+      <div class="qa" onclick="setOut('${id}','booked')" style="color:var(--cy)">Call gebucht</div>
+      <div class="qa" onclick="setOut('${id}','placed')" style="color:var(--pk)">Placed</div>
+      <div class="qa" onclick="setOut('${id}','not_now')">Nicht jetzt</div>
+      <div class="qa" onclick="setOut('${id}','pool')" style="color:var(--m2)">90d Pool</div>
+    </div>
+    ${s.outcome?`<div style="margin-top:10px;font-size:12px;color:var(--m2)">Letztes Outcome: <strong style="color:var(--tx2)">${esc(s.outcome)}</strong></div>`:''}
+  </div>
+  `;
+}
+
+function genDraft(s){
+  const name=s.name.replace('@','').split(' ')[0];
+  const stack=s.stack?s.stack.split(',')[0].trim():'deine Arbeit';
+  const hook=s.hook;
+  if(hook==='work_recognition')
+    return`Hi ${name},\n\nIch bin auf dein ${stack}-Profil gestossen und deine Arbeit ist besser als dein aktueller Marktauftritt vermuten lasst.\n\nIch verbinde Entwickler mit echtem Gap zwischen ihrem Konnen und Marktbild mit den richtigen Firmen.\n\nKurzes Gesprach?`;
+  if(hook==='gap_awareness'||hook==='market_value')
+    return`Hi ${name},\n\nIch vermute dass du auf Basis deiner Skills deutlich mehr verdienen koenntest als aktuell.\n\nIch helfe ${stack}-Entwicklern ihren echten Marktwert zu erzielen.\n\nKurzes Gesprach?`;
+  if(hook==='distribution_fix')
+    return`Hi ${name},\n\nDu baust gute Sachen. Das Problem ist nicht dein Code — sondern dass die richtigen Firmen dich nicht sehen.\n\nGenau diese Lucke schliesse ich. Offen fur einen kurzen Austausch?`;
+  if(hook==='trajectory')
+    return`Hi ${name},\n\nDein Profil zeigt eine Richtung die interessant ist. Der nachste Schritt koennte grosser sein als du denkst.\n\nIch arbeite mit Firmen die genau dieses Profil suchen. Kurzer Austausch?`;
+  if(hook==='remote_freedom')
+    return`Hi ${name},\n\nIch habe eine Remote-Stelle die zu deinem ${stack}-Stack passt. Hoher Ownership, kein Mikromanagement.\n\nWare interessant fur ein kurzes Gesprach?`;
+  if(hook==='identity_new')
+    return`Hi ${name},\n\nDu entwickelst dich gerade in eine interessante Richtung. Ich habe eine Rolle die zu dem passt wo du hinwillst — nicht wo du warst.\n\nKurzer Austausch?`;
+  return`Hi ${name},\n\nIch bin auf dein Profil gestossen und glaube dass es einen Match gibt den ich dir zeigen moechte.\n\nKurzes Gesprach diese Woche?`;
+}
+
+// ── INTEL ──────────────────────────────────────────────────
+function renderIntel(){
+  const c=document.getElementById('intel-content');
+  if(DB.length<3){c.innerHTML=`<div class="empty"><div class="empty-ico">📊</div><h3>Noch keine Muster</h3><p>Mindestens 3 Scouts benotigt.</p></div>`;return;}
+  const hot=DB.filter(s=>s.pe>=70);
+  const avgPE=Math.round(DB.reduce((a,s)=>a+s.pe,0)/DB.length);
+  const topGap=Math.round(DB.reduce((a,s)=>a+Math.max(0,s.sliders.actual-s.sliders.perceived),0)/DB.length);
+  const avgRead=Math.round(DB.reduce((a,s)=>a+s.sliders.readiness,0)/DB.length*10);
+
+  function countBy(key){const r={};DB.forEach(s=>{const v=s[key];if(v){r[v]=(r[v]||0)+1;}});return r;}
+  function barRows(obj,colors,total){return Object.entries(obj).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`
+    <div class="intel-bar-row">
+      <div class="intel-bar-lbl">${esc(STRUCT_LABELS[k]||STATE_LABELS[k]||MOTION_LABELS[k]||k)}</div>
+      <div class="intel-bar-track"><div class="intel-bar-fill" style="width:${Math.round(v/total*100)}%;background:${colors}"></div></div>
+      <div class="intel-bar-val">${v}</div>
+    </div>`).join('');}
+
+  c.innerHTML=`
+  <div class="ip">
+    <div class="ip-title">Dein Talent-Markt</div>
+    <div class="ip-body">
+      <strong>${hot.length} von ${DB.length}</strong> Kandidaten jetzt kontaktierbar.<br>
+      Avg. PE Score: <strong>${avgPE}</strong> · Avg. Identity Gap: <strong>${topGap}/10</strong> · Avg. Readiness: <strong>${avgRead}%</strong>
+    </div>
+  </div>
+
+  <div class="card"><div class="cp">
+    <div class="slbl">Strukturtypen</div>
+    ${barRows(countBy('struct'),'linear-gradient(90deg,var(--bl),var(--cy))',DB.length)}
+  </div></div>
+
+  <div class="card"><div class="cp">
+    <div class="slbl">State-Typen</div>
+    ${barRows(countBy('state_type'),'linear-gradient(90deg,var(--ye),var(--or))',DB.length)}
+  </div></div>
+
+  <div class="card"><div class="cp">
+    <div class="slbl">Motion-Typen</div>
+    ${barRows(countBy('motion'),'linear-gradient(90deg,var(--pk),var(--bl))',DB.length)}
+  </div></div>
+
+  <div class="card"><div class="cp">
+    <div class="slbl">Goldene Formel — Top Kandidaten (PE ≥ 45)</div>
+    <div style="font-size:11px;color:var(--m2);margin-bottom:10px">High Skill + High Pressure + Low Visibility + Timing</div>
+    ${DB.filter(s=>s.pe>=45).sort((a,b)=>b.pe-a.pe).map(s=>`
+      <div onclick="goDetail('${s.id}')" style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--bd);cursor:pointer">
+        <div style="width:34px;height:34px;border-radius:50%;background:${grad(s.name)};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0">${ini(s.name)}</div>
+        <div style="flex:1">
+          <div style="font-size:13px;font-weight:500">${esc(s.name)}</div>
+          <div style="font-size:11px;color:var(--m2)">${STRUCT_LABELS[s.struct]||'?'} · ${STATE_LABELS[s.state_type]||'?'}</div>
+        </div>
+        <div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:${peStyle(s.pe).c}">${s.pe}</div>
+      </div>`).join('')||'<div style="font-size:12px;color:var(--m1)">Noch keine PE ≥ 45.</div>'}
+  </div></div>
+
+  <div class="card"><div class="cp">
+    <div class="slbl">Beste Hooks (nach Typ)</div>
+    <div style="font-size:12px;color:var(--m3);line-height:1.8">
+      ${DB.filter(s=>s.hook).reduce((acc,s)=>{
+        acc[s.hook]=(acc[s.hook]||0)+1;return acc;
+      },{}).toSorted?.()&&''}
+      ${Object.entries(DB.filter(s=>s.hook).reduce((acc,s)=>{acc[s.hook]=(acc[s.hook]||0)+1;return acc;},{}))
+        .sort((a,b)=>b[1]-a[1])
+        .map(([h,c])=>`<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid var(--bd)"><span>${esc(h.replace(/_/g,' '))}</span><span style="color:var(--bl2);font-weight:600">${c}x</span></div>`)
+        .join('')||'<span style="color:var(--m1)">Noch keine Hooks gesetzt.</span>'}
+    </div>
+  </div></div>
+  `;
+}
+
+// ── ACTIONS ────────────────────────────────────────────────
+function setOut(id,outcome){
+  const s=DB.find(x=>x.id===id);if(!s)return;
+  s.outcome=outcome;
+  localStorage.setItem('rosx_v2',JSON.stringify(DB));
+  toast('Outcome: '+outcome);
+  renderDetail(id);
+}
+function delScout(){
+  if(!activeDetail)return;
+  if(!confirm('Wirklich loschen?'))return;
+  DB=DB.filter(s=>s.id!==activeDetail);
+  localStorage.setItem('rosx_v2',JSON.stringify(DB));
+  activeDetail=null;
+  toast('Geloscht');
+  goList();
+}
+function copyTxt(t){
+  navigator.clipboard.writeText(t).then(()=>toast('Kopiert')).catch(()=>toast('Manuell kopieren'));
+}
+
+// ── TOAST ──────────────────────────────────────────────────
+let _tt;
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.classList.add('show');
+  clearTimeout(_tt);_tt=setTimeout(()=>el.classList.remove('show'),2400);
+}
+
+// ── INIT ───────────────────────────────────────────────────
+calcPE();
+renderList();
+</script>
+
+</body>
+</html>
