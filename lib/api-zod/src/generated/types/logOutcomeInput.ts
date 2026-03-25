@@ -7,6 +7,8 @@
  */
 import type { LogOutcomeInputOutcomeType } from "./logOutcomeInputOutcomeType";
 
+export type LogOutcomeInputDecisionSource = "system_default" | "template_override" | "operator_override";
+
 export interface LogOutcomeInput {
   outcomeType: LogOutcomeInputOutcomeType;
   channel?: string | null;
@@ -16,4 +18,6 @@ export interface LogOutcomeInput {
   querySource?: string | null;
   /** The role template used during this outreach */
   roleTemplateId?: number | null;
+  /** Operator-controlled decision source attribution */
+  decisionSource?: LogOutcomeInputDecisionSource | null;
 }

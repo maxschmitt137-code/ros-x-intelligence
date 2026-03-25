@@ -68,6 +68,8 @@ export interface Candidate {
   importedWithRoleTemplateId?: number | null;
   /** Net qualification score change applied by role template scoring adjustments */
   templateScoreDelta?: number | null;
+  /** Per-signal reasons for template score adjustments */
+  templateScoreReasons?: string[] | null;
   createdAt: Date;
   updatedAt: Date;
   lastOutcomeType?: string | null;

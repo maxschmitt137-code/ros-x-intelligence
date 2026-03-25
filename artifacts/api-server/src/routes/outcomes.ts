@@ -26,9 +26,10 @@ router.post("/:candidateId", async (req, res) => {
 
   const [candidate] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, candidateId));
 
-  const inferredDecisionSource: "system_default" | "template_override" | "operator_override" =
-    roleTemplateId ? "template_override"
-    : (candidate?.importedWithRoleTemplateId ? "template_override" : "system_default");
+  const resolvedRoleTemplateId = roleTemplateId ?? candidate?.importedWithRoleTemplateId ?? null;
+
+  const inferredDecisionSource: "system_default" | "template_override" =
+    resolvedRoleTemplateId ? "template_override" : "system_default";
 
   const resolvedDecisionSource = decisionSource ?? inferredDecisionSource;
 
@@ -39,7 +40,7 @@ router.post("/:candidateId", async (req, res) => {
     hookUsed: hookUsed ?? null,
     notes: notes ?? null,
     querySource: querySource ?? null,
-    roleTemplateId: roleTemplateId ?? null,
+    roleTemplateId: resolvedRoleTemplateId,
     decisionSource: resolvedDecisionSource,
     templateScoreDelta: candidate?.templateScoreDelta ?? null,
   }).returning();
