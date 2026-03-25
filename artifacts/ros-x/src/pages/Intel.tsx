@@ -8,11 +8,115 @@ import {
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import {
   Users, PhoneCall, ThermometerSun, Briefcase, Activity, AlertTriangle,
-  BarChart3, Lightbulb, Target, Zap, ParkingSquare, Trophy, Building2, RotateCcw,
+  BarChart3, Lightbulb, Target, Zap, ParkingSquare, Trophy, Building2, RotateCcw, TrendingUp, TrendingDown, Minus,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
 import { Link } from "wouter";
+
+interface KpiDashboard {
+  replyRate: number;
+  interestedRate: number;
+  bookedCallRate: number;
+  placementRate: number;
+  totalContacted: number;
+  totalReplied: number;
+  totalInterested: number;
+  totalBooked: number;
+  totalPlaced: number;
+  avgExpectedValuePerCandidate: number;
+  precision20: number;
+}
+
+function KpiTile({
+  label, value, subtitle, trend, color = "text-white"
+}: {
+  label: string;
+  value: string | number;
+  subtitle?: string;
+  trend?: "up" | "down" | "neutral";
+  color?: string;
+}) {
+  const TrendIcon = trend === "up" ? TrendingUp : trend === "down" ? TrendingDown : Minus;
+  const trendColor = trend === "up" ? "text-success" : trend === "down" ? "text-destructive" : "text-muted-foreground";
+  return (
+    <div className="glass-panel p-4 rounded-2xl border border-border/30">
+      <div className="flex items-start justify-between mb-2">
+        <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">{label}</div>
+        {trend && <TrendIcon className={clsx("w-3.5 h-3.5 shrink-0", trendColor)} />}
+      </div>
+      <div className={clsx("font-display text-3xl font-bold leading-none mb-1", color)}>{value}</div>
+      {subtitle && <div className="text-[10px] text-muted-foreground font-mono">{subtitle}</div>}
+    </div>
+  );
+}
+
+function KpiDashboardPanel({ kpi }: { kpi: KpiDashboard }) {
+  const hasData = kpi.totalContacted > 0;
+  return (
+    <div className="glass-panel p-6 rounded-2xl animate-slide-up border border-primary/10" style={{ animationDelay: "0.02s" }}>
+      <div className="flex items-center gap-2 mb-5">
+        <TrendingUp className="w-5 h-5 text-primary" />
+        <h3 className="text-lg font-display font-semibold text-white">KPI Dashboard</h3>
+        <span className="text-xs text-muted-foreground">— real placement funnel metrics</span>
+      </div>
+
+      {!hasData ? (
+        <div className="text-center py-6 text-muted-foreground text-sm">
+          Log outcomes on candidates to unlock KPI metrics.
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-4">
+            <KpiTile
+              label="Reply Rate"
+              value={`${kpi.replyRate}%`}
+              subtitle={`${kpi.totalReplied} of ${kpi.totalContacted} contacted`}
+              color={kpi.replyRate >= 30 ? "text-success" : kpi.replyRate >= 15 ? "text-warning" : "text-destructive"}
+              trend={kpi.replyRate >= 25 ? "up" : kpi.replyRate >= 10 ? "neutral" : "down"}
+            />
+            <KpiTile
+              label="Interested Rate"
+              value={`${kpi.interestedRate}%`}
+              subtitle={`${kpi.totalInterested} showed interest`}
+              color={kpi.interestedRate >= 20 ? "text-success" : kpi.interestedRate >= 10 ? "text-warning" : "text-white"}
+              trend={kpi.interestedRate >= 15 ? "up" : "neutral"}
+            />
+            <KpiTile
+              label="Booked Call Rate"
+              value={`${kpi.bookedCallRate}%`}
+              subtitle={`${kpi.totalBooked} calls booked`}
+              color={kpi.bookedCallRate >= 15 ? "text-success" : kpi.bookedCallRate >= 5 ? "text-warning" : "text-white"}
+              trend={kpi.bookedCallRate >= 10 ? "up" : "neutral"}
+            />
+            <KpiTile
+              label="Placement Rate"
+              value={`${kpi.placementRate}%`}
+              subtitle={`${kpi.totalPlaced} placed of ${kpi.totalBooked} booked`}
+              color={kpi.placementRate >= 30 ? "text-success" : kpi.placementRate >= 10 ? "text-warning" : "text-white"}
+              trend={kpi.placementRate >= 25 ? "up" : "neutral"}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <KpiTile
+              label="Avg. Expected Value / Candidate"
+              value={`€${kpi.avgExpectedValuePerCandidate.toLocaleString()}`}
+              subtitle="weighted by timing & contactability"
+              color="text-warning"
+            />
+            <KpiTile
+              label="Precision@20"
+              value={`${kpi.precision20}%`}
+              subtitle="top 20 feed candidates that converted"
+              color={kpi.precision20 >= 40 ? "text-success" : kpi.precision20 >= 20 ? "text-warning" : "text-white"}
+              trend={kpi.precision20 >= 35 ? "up" : kpi.precision20 >= 15 ? "neutral" : "down"}
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 interface ParkReason {
   reason: string;
@@ -489,6 +593,11 @@ export default function Intel() {
           <h1 className="text-3xl font-display font-bold text-white mb-2">Market Intelligence</h1>
           <p className="text-muted-foreground">Aggregated telemetry from outreach operations.</p>
         </div>
+
+        {/* KPI Dashboard */}
+        {(stats as any).kpiDashboard && (
+          <KpiDashboardPanel kpi={(stats as any).kpiDashboard} />
+        )}
 
         {/* Auto-Learning Insights — amber callout at the top */}
         {stats.autoInsights && stats.autoInsights.length > 0 && (

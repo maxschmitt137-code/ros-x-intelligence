@@ -16,6 +16,8 @@ export interface Job {
   seniority: "junior" | "mid" | "senior" | "staff" | "principal";
   urgencyScore: number;
   realismScore: number;
+  roleHealthFlags?: string[];
+  roleHealthScore?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -229,8 +231,29 @@ function AddJobForm({ onCancel, onCreate }: { onCancel: () => void; onCreate: (j
   );
 }
 
+function RoleHealthChips({ flags }: { flags: string[] }) {
+  if (!flags || flags.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 mb-3">
+      {flags.map((flag, i) => (
+        <span
+          key={i}
+          className="text-[9px] font-bold uppercase px-2 py-0.5 rounded border flex items-center gap-1"
+          style={{
+            background: "rgba(232,64,64,.08)",
+            borderColor: "rgba(232,64,64,.25)",
+            color: "#e87878",
+          }}
+        >
+          <AlertCircle className="w-2.5 h-2.5" /> {flag}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function JobCard({ job, onFindMatches }: { job: Job; onFindMatches: (job: Job) => void }) {
-  const roleHealth = Math.round(((job.urgencyScore + job.realismScore) / 2) * 100);
+  const roleHealth = job.roleHealthScore ?? Math.round(((job.urgencyScore + job.realismScore) / 2) * 100);
   const healthColor = roleHealth >= 70 ? "text-success" : roleHealth >= 50 ? "text-warning" : "text-destructive";
 
   return (
@@ -251,10 +274,12 @@ function JobCard({ job, onFindMatches }: { job: Job; onFindMatches: (job: Job) =
           </div>
         </div>
         <div className="text-right shrink-0">
-          <div className={clsx("text-2xl font-display font-bold", healthColor)}>{roleHealth}%</div>
+          <div className={clsx("text-2xl font-display font-bold", healthColor)}>{roleHealth}</div>
           <div className="text-[10px] font-mono text-muted-foreground">role health</div>
         </div>
       </div>
+
+      <RoleHealthChips flags={job.roleHealthFlags ?? []} />
 
       <div className="space-y-1.5 mb-4">
         {urgencyBar(job.urgencyScore, "urgency")}

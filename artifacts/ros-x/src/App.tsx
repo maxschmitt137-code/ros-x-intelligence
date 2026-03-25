@@ -29,6 +29,7 @@ function Router() {
       <Route path="/" component={Feed} />
       <Route path="/pipeline" component={Pipeline} />
       <Route path="/jobs" component={Jobs} />
+      <Route path="/opportunities" component={Opportunities} />
       <Route path="/inbox" component={Inbox} />
       <Route path="/scout" component={Scout} />
       <Route path="/intel" component={Intel} />

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert, PauseCircle, XCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert, PauseCircle, XCircle, ChevronDown, ChevronUp, GitBranch } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
 import type { Candidate } from "@workspace/api-client-react";
@@ -8,6 +8,38 @@ import { OutreachRecommendation } from "@/components/OutreachRecommendation";
 import { ReasonPicker } from "@/components/ReasonPicker";
 import { CandidateTimeline } from "@/components/CandidateTimeline";
 import { useQueryClient } from "@tanstack/react-query";
+
+function AxisBar({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-[9px] font-mono uppercase tracking-wider text-muted-foreground w-12 shrink-0">{label}</span>
+      <div className="flex-1 h-1.5 rounded-full bg-secondary">
+        <div
+          className="h-1.5 rounded-full transition-all duration-500"
+          style={{ width: `${Math.min(value, 100)}%`, background: color }}
+        />
+      </div>
+      <span className="text-[10px] font-mono text-white w-6 text-right">{value}</span>
+    </div>
+  );
+}
+
+function GitHubSignalBar({ label, value }: { label: string; value: number }) {
+  const pct = Math.round(value * 100);
+  const color = pct >= 70 ? "#14d870" : pct >= 40 ? "#e8c030" : "#6480ff";
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-[9px] font-mono text-muted-foreground w-16 shrink-0">{label}</span>
+      <div className="flex-1 h-1 rounded-full bg-secondary">
+        <div
+          className="h-1 rounded-full transition-all duration-500"
+          style={{ width: `${pct}%`, background: color }}
+        />
+      </div>
+      <span className="text-[9px] font-mono" style={{ color }}>{pct}</span>
+    </div>
+  );
+}
 
 type Props = {
   candidate: Candidate;
@@ -216,6 +248,40 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* 4-Axis Score Breakdown */}
+        {(candidate.qualificationScore != null || candidate.activationScore != null) && (
+          <div className="mt-3 p-3 rounded-xl bg-card/40 border border-border/30 space-y-1.5">
+            <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground mb-2">Placement Energy · 4-Axis</div>
+            {candidate.qualificationScore != null && (
+              <AxisBar label="Qual" value={candidate.qualificationScore} color="#3d5cff" />
+            )}
+            {(candidate as any).activationScore != null && (
+              <AxisBar label="Activ" value={(candidate as any).activationScore} color="#14c8c8" />
+            )}
+            {(candidate as any).reachabilityScore != null && (
+              <AxisBar label="Reach" value={(candidate as any).reachabilityScore} color="#14d870" />
+            )}
+            {(candidate as any).expectedValueScore != null && (
+              <AxisBar label="EV" value={(candidate as any).expectedValueScore} color="#e8c030" />
+            )}
+          </div>
+        )}
+
+        {/* GitHub Signal Layer */}
+        {(candidate as any).githubBuildSignal != null && (
+          <div className="mt-3 p-3 rounded-xl bg-card/40 border border-border/30 space-y-1.5">
+            <div className="flex items-center gap-1.5 mb-2">
+              <GitBranch className="w-3 h-3 text-muted-foreground" />
+              <span className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">GitHub Signal Layer</span>
+            </div>
+            <GitHubSignalBar label="Build" value={(candidate as any).githubBuildSignal} />
+            <GitHubSignalBar label="Reasoning" value={(candidate as any).githubReasoningSignal ?? 0} />
+            <GitHubSignalBar label="Taste" value={(candidate as any).githubTasteSignal ?? 0} />
+            <GitHubSignalBar label="Momentum" value={(candidate as any).githubMomentumSignal ?? 0} />
+            <GitHubSignalBar label="Switch" value={(candidate as any).githubSwitchSignal ?? 0} />
           </div>
         )}
 

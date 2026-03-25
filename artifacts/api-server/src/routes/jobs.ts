@@ -268,7 +268,20 @@ function computeMatchScores(
   };
 }
 
+function computeRoleHealth(j: typeof jobsTable.$inferSelect): { flags: string[]; healthScore: number } {
+  const flags: string[] = [];
+  if (j.realismScore < 0.5) flags.push("spec too narrow");
+  if (j.urgencyScore < 0.35) flags.push("no urgency signal");
+  const daysOpen = Math.floor((Date.now() - new Date(j.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+  if (daysOpen > 30) flags.push(`stale — ${daysOpen}d open`);
+  if (j.stackCore.length > 8) flags.push("overloaded stack");
+  if (j.realismScore < 0.3) flags.push("salary likely below market");
+  const healthScore = Math.max(0, 100 - flags.length * 20);
+  return { flags, healthScore };
+}
+
 function jobToResponse(j: typeof jobsTable.$inferSelect) {
+  const health = computeRoleHealth(j);
   return {
     id: j.id,
     title: j.title,
@@ -280,6 +293,8 @@ function jobToResponse(j: typeof jobsTable.$inferSelect) {
     seniority: j.seniority,
     urgencyScore: j.urgencyScore,
     realismScore: j.realismScore,
+    roleHealthFlags: health.flags,
+    roleHealthScore: health.healthScore,
     createdAt: j.createdAt.toISOString(),
     updatedAt: j.updatedAt.toISOString(),
   };

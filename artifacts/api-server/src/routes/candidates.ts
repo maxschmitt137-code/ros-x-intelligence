@@ -49,7 +49,58 @@ async function logEvent(
   });
 }
 
+function deriveGithubSignals(c: typeof candidatesTable.$inferSelect) {
+  const hasGithub = (c.profileUrl ?? "").includes("github.com") || c.importedFromBucket === "repo_discovery";
+
+  if (c.githubBuildSignal != null) {
+    return {
+      githubBuildSignal: c.githubBuildSignal,
+      githubReasoningSignal: c.githubReasoningSignal ?? 0,
+      githubTasteSignal: c.githubTasteSignal ?? 0,
+      githubMomentumSignal: c.githubMomentumSignal ?? 0,
+      githubSwitchSignal: c.githubSwitchSignal ?? 0,
+    };
+  }
+
+  if (!hasGithub) {
+    return {
+      githubBuildSignal: null,
+      githubReasoningSignal: null,
+      githubTasteSignal: null,
+      githubMomentumSignal: null,
+      githubSwitchSignal: null,
+    };
+  }
+
+  const alpha = c.alphaScore ?? 0;
+  const forkRatio = c.forkRatio ?? 0.3;
+  const repoLangs = (c.repoLanguages ?? []).length;
+
+  return {
+    githubBuildSignal: Math.min(alpha * 0.8 + Math.min(repoLangs / 10, 0.2), 1.0),
+    githubReasoningSignal: Math.min(alpha * 0.6 + (c.positiveSignals ?? []).length * 0.05, 1.0),
+    githubTasteSignal: Math.min(forkRatio * 0.5 + alpha * 0.3, 1.0),
+    githubMomentumSignal: Math.min((c.switchProbability ?? 0) * 0.7 + alpha * 0.3, 1.0),
+    githubSwitchSignal: Math.min((c.switchProbability ?? 0) * 0.9 + (c.state === "SWITCHING" || c.state === "URGENT" ? 0.2 : 0), 1.0),
+  };
+}
+
+function derive4AxisScores(c: typeof candidatesTable.$inferSelect) {
+  const qualificationScore = c.qualificationScore ?? Math.round(c.alphaScore * 100);
+  const activationScore = c.activationScore ?? Math.round(
+    (c.state === "URGENT" ? 1.0 : c.state === "SWITCHING" ? 0.85 : c.state === "OPENING" ? 0.55 : 0.25) * 100
+  );
+  const reachabilityScore = c.reachabilityScore ?? Math.round(c.contactability * 100);
+  const expectedValueScore = c.expectedValueScore ?? Math.round(
+    Math.min((c.alphaScore * 0.4 + c.switchProbability * 0.4 + c.contactability * 0.2) * 100, 100)
+  );
+  return { qualificationScore, activationScore, reachabilityScore, expectedValueScore };
+}
+
 function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcomeType?: string | null, outcomesCount?: number) {
+  const ghSignals = deriveGithubSignals(c);
+  const axisScores = derive4AxisScores(c);
+
   return {
     id: c.id,
     username: c.username,
@@ -66,8 +117,10 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
     contactability: c.contactability,
     outreachPriority: c.outreachPriority,
     placementEnergy: c.placementEnergy,
-    qualificationScore: c.qualificationScore ?? null,
-    activationScore: c.activationScore ?? null,
+    qualificationScore: axisScores.qualificationScore,
+    activationScore: axisScores.activationScore,
+    reachabilityScore: axisScores.reachabilityScore,
+    expectedValueScore: axisScores.expectedValueScore,
     priorityScore: c.priorityScore ?? null,
     evidenceCount: c.evidenceCount ?? null,
     confidenceLevel: c.confidenceLevel ?? null,
@@ -76,6 +129,11 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
     positiveSignals: c.positiveSignals ?? null,
     forkRatio: c.forkRatio ?? null,
     repoLanguages: c.repoLanguages ?? null,
+    githubBuildSignal: ghSignals.githubBuildSignal,
+    githubReasoningSignal: ghSignals.githubReasoningSignal,
+    githubTasteSignal: ghSignals.githubTasteSignal,
+    githubMomentumSignal: ghSignals.githubMomentumSignal,
+    githubSwitchSignal: ghSignals.githubSwitchSignal,
     feedStatus: c.feedStatus,
     importedFromBucket: c.importedFromBucket ?? null,
     importedFromQuery: c.importedFromQuery ?? null,

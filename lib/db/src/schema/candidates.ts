@@ -84,6 +84,17 @@ export const candidatesTable = pgTable("candidates", {
   forkRatio: real("fork_ratio"),
   repoLanguages: text("repo_languages").array(),
 
+  // 4-Axis scoring model
+  reachabilityScore: real("reachability_score"),
+  expectedValueScore: real("expected_value_score"),
+
+  // GitHub signal layer (5 signal types, 0-1 each)
+  githubBuildSignal: real("github_build_signal"),
+  githubReasoningSignal: real("github_reasoning_signal"),
+  githubTasteSignal: real("github_taste_signal"),
+  githubMomentumSignal: real("github_momentum_signal"),
+  githubSwitchSignal: real("github_switch_signal"),
+
   // Staging queue — where the candidate lives in the workflow
   feedStatus: feedStatusEnum("feed_status").notNull().default("active"),
   importedFromBucket: text("imported_from_bucket"),

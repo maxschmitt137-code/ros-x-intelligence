@@ -511,6 +511,57 @@ router.get("/stats", async (_req, res) => {
     .slice(0, 3)
     .map((c) => ({ company: c.company, score: c.freelancerFitScore }));
 
+  // ─── KPI Dashboard ────────────────────────────────────────────────────────
+  const totalContacted = outcomes.filter((o) => CONTACTED_TYPES.has(o.outcomeType)).length;
+  const totalReplied = outcomes.filter((o) => REPLIED_TYPES.has(o.outcomeType)).length;
+  const totalBooked = outcomes.filter((o) => CALL_BOOKED_TYPES.has(o.outcomeType)).length;
+  const totalPlaced = outcomes.filter((o) => PLACED_TYPES.has(o.outcomeType)).length;
+  const totalInterested = outcomes.filter((o) => o.outcomeType === "interested").length;
+
+  const replyRate = totalContacted > 0 ? Math.round((totalReplied / totalContacted) * 100) : 0;
+  const interestedRate = totalContacted > 0 ? Math.round((totalInterested / totalContacted) * 100) : 0;
+  const bookedCallRate = totalContacted > 0 ? Math.round((totalBooked / totalContacted) * 100) : 0;
+  const placementRate = totalBooked > 0 ? Math.round((totalPlaced / totalBooked) * 100) : 0;
+
+  const avgExpectedValuePerCandidate = activeCandidates.length > 0
+    ? Math.round(
+        activeCandidates.reduce((sum, c) => {
+          const baseAnnual = 60000 + c.alphaScore * 60000;
+          const fee = baseAnnual * 0.2;
+          const closeProbability = Math.min(
+            (c.state === "URGENT" ? 1.0 : c.state === "SWITCHING" ? 0.85 : c.state === "OPENING" ? 0.55 : 0.25) * 0.6 +
+            c.contactability * 0.25 + c.switchProbability * 0.15,
+            1.0
+          );
+          return sum + fee * closeProbability;
+        }, 0) / activeCandidates.length
+      )
+    : 0;
+
+  const top20Candidates = activeCandidates
+    .sort((a, b) => (b.priorityScore ?? b.outreachPriority) - (a.priorityScore ?? a.outreachPriority))
+    .slice(0, 20);
+  const top20Ids = new Set(top20Candidates.map((c) => c.id));
+  const top20Converted = outcomes.filter(
+    (o) => top20Ids.has(o.candidateId) && (REPLIED_TYPES.has(o.outcomeType) || CALL_BOOKED_TYPES.has(o.outcomeType) || PLACED_TYPES.has(o.outcomeType))
+  );
+  const precision20Ids = new Set(top20Converted.map((o) => o.candidateId));
+  const precision20 = Math.round((precision20Ids.size / Math.max(top20Candidates.length, 1)) * 100);
+
+  const kpiDashboard = {
+    replyRate,
+    interestedRate,
+    bookedCallRate,
+    placementRate,
+    totalContacted,
+    totalReplied,
+    totalInterested,
+    totalBooked,
+    totalPlaced,
+    avgExpectedValuePerCandidate,
+    precision20,
+  };
+
   res.json({
     totalCandidates,
     stagedCount,
@@ -537,6 +588,7 @@ router.get("/stats", async (_req, res) => {
       acted: reengagementActed,
       conversionRate: reengagementConversionRate,
     },
+    kpiDashboard,
   });
 });
 
