@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { candidatesTable, outcomesTable, roleTemplatesTable, candidateJobMatchesTable, jobsTable } from "@workspace/db/schema";
-import { desc, sql } from "drizzle-orm";
+import { candidatesTable, outcomesTable, roleTemplatesTable, candidateJobMatchesTable, jobsTable, opportunitiesTable, companyTruthTable, reengagementSuggestionsTable } from "@workspace/db/schema";
+import { desc, sql, eq } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -479,6 +479,38 @@ router.get("/stats", async (_req, res) => {
     };
   }
 
+  // ─── Opportunity Intel ─────────────────────────────────────────────────────
+  const topOpportunities = await db
+    .select()
+    .from(opportunitiesTable)
+    .orderBy(desc(opportunitiesTable.expectedValue), desc(opportunitiesTable.opportunityScore))
+    .limit(5);
+
+  // Company truth leaderboard
+  const companyTruths = await db
+    .select()
+    .from(companyTruthTable)
+    .orderBy(desc(companyTruthTable.responseSpeedScore))
+    .limit(10);
+
+  // Reengagement conversion stats
+  const allSuggestions = await db.select().from(reengagementSuggestionsTable);
+  const reengagementTotal = allSuggestions.length;
+  const reengagementActed = allSuggestions.filter((s) => s.isActed === 1).length;
+  const reengagementConversionRate =
+    reengagementTotal > 0 ? Math.round((reengagementActed / reengagementTotal) * 100) : 0;
+
+  // Best company types (by silentHighPerformerFitScore and freelancerFitScore)
+  const bestForSilentHighPerformers = companyTruths
+    .sort((a, b) => b.silentHighPerformerFitScore - a.silentHighPerformerFitScore)
+    .slice(0, 3)
+    .map((c) => ({ company: c.company, score: c.silentHighPerformerFitScore }));
+
+  const bestForFreelancers = [...companyTruths]
+    .sort((a, b) => b.freelancerFitScore - a.freelancerFitScore)
+    .slice(0, 3)
+    .map((c) => ({ company: c.company, score: c.freelancerFitScore }));
+
   res.json({
     totalCandidates,
     stagedCount,
@@ -496,6 +528,15 @@ router.get("/stats", async (_req, res) => {
     autoInsights: finalInsights,
     parkReasonsBreakdown,
     matchPerformance,
+    topOpportunities,
+    companyTruthLeaderboard: companyTruths,
+    bestForSilentHighPerformers,
+    bestForFreelancers,
+    reengagementStats: {
+      total: reengagementTotal,
+      acted: reengagementActed,
+      conversionRate: reengagementConversionRate,
+    },
   });
 });
 

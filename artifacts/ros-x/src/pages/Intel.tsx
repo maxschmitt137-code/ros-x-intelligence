@@ -8,10 +8,11 @@ import {
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import {
   Users, PhoneCall, ThermometerSun, Briefcase, Activity, AlertTriangle,
-  BarChart3, Lightbulb, Target, Zap, ParkingSquare, Trophy,
+  BarChart3, Lightbulb, Target, Zap, ParkingSquare, Trophy, Building2, RotateCcw,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
+import { Link } from "wouter";
 
 interface ParkReason {
   reason: string;
@@ -587,6 +588,111 @@ export default function Intel() {
             )}
             {(stats as any).matchPerformance && (
               <MatchPerformancePanel data={(stats as any).matchPerformance} />
+            )}
+          </div>
+        )}
+
+        {/* Opportunity Intel */}
+        {(stats as any).topOpportunities && (stats as any).topOpportunities.length > 0 && (
+          <div className="glass-panel p-6 rounded-2xl animate-slide-up border border-primary/10" style={{ animationDelay: "0.18s" }}>
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <Zap className="w-5 h-5 text-primary" />
+                <h3 className="text-lg font-display font-semibold text-white">Top EV Opportunities</h3>
+              </div>
+              <Link href="/opportunities" className="text-xs text-primary hover:underline font-mono">View all →</Link>
+            </div>
+            <div className="space-y-2">
+              {stats.topOpportunities.slice(0, 5).map((opp: { id: number; candidateId: number; company?: string | null; expectedValue: number; opportunityScore: number; confidenceLevel: string; decisionSentence?: string | null }) => (
+                <div key={opp.id} className="flex items-center justify-between p-3 rounded-xl border border-border/30 bg-card/20 hover:bg-card/40 transition-colors">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs text-muted-foreground font-mono">Candidate #{opp.candidateId}{opp.company ? ` → ${opp.company}` : ""}</div>
+                    {opp.decisionSentence && (
+                      <div className="text-xs text-white/70 mt-0.5 truncate">{opp.decisionSentence}</div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0 ml-3">
+                    <span className={clsx("text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full border",
+                      opp.confidenceLevel === "high" ? "text-green-400 border-green-400/30 bg-green-400/10" :
+                      opp.confidenceLevel === "medium" ? "text-yellow-400 border-yellow-400/30 bg-yellow-400/10" :
+                      "text-red-400 border-red-400/30 bg-red-400/10"
+                    )}>{opp.confidenceLevel}</span>
+                    <span className="text-sm font-bold font-mono text-green-400">€{Math.round(opp.expectedValue / 1000)}k</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Company Truth Leaderboard + Reengagement Stats */}
+        {(stats.companyTruthLeaderboard?.length > 0 || stats.reengagementStats) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-slide-up" style={{ animationDelay: "0.19s" }}>
+            {stats.companyTruthLeaderboard && stats.companyTruthLeaderboard.length > 0 && (
+              <div className="glass-panel p-5 rounded-2xl border border-border/50">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-primary" />
+                    <h3 className="text-base font-display font-semibold text-white">Company Truth Leaderboard</h3>
+                  </div>
+                  <Link href="/opportunities?tab=companies" className="text-xs text-primary hover:underline font-mono">View all →</Link>
+                </div>
+                <div className="space-y-2">
+                  {stats.companyTruthLeaderboard.slice(0, 5).map((c: { id: number; company: string; responseSpeedScore: number; freelancerFitScore: number; silentHighPerformerFitScore: number }) => (
+                    <div key={c.id} className="flex items-center justify-between text-xs">
+                      <span className="text-white font-medium">{c.company}</span>
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono text-green-400">{Math.round(c.responseSpeedScore * 100)}% speed</span>
+                        <span className="font-mono text-purple-400">{Math.round(c.silentHighPerformerFitScore * 100)}% SHP fit</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {stats.bestForSilentHighPerformers && stats.bestForSilentHighPerformers.length > 0 && (
+                  <div className="mt-3 pt-3 border-t border-border/30">
+                    <div className="text-[10px] font-mono text-muted-foreground uppercase mb-2">Best for Silent High Performers</div>
+                    {stats.bestForSilentHighPerformers.map((c: { company: string; score: number }, i: number) => (
+                      <div key={i} className="flex items-center justify-between text-xs mb-1">
+                        <span className="text-white">{c.company}</span>
+                        <span className="font-mono text-purple-400">{Math.round(c.score * 100)}%</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {stats.reengagementStats && (
+              <div className="glass-panel p-5 rounded-2xl border border-border/50">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <RotateCcw className="w-4 h-4 text-yellow-400" />
+                    <h3 className="text-base font-display font-semibold text-white">Reengagement Engine</h3>
+                  </div>
+                  <Link href="/opportunities?tab=reengage" className="text-xs text-primary hover:underline font-mono">View all →</Link>
+                </div>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="text-center">
+                      <div className="text-2xl font-bold font-mono text-white">{stats.reengagementStats.total}</div>
+                      <div className="text-[10px] font-mono text-muted-foreground uppercase">Suggestions</div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-2xl font-bold font-mono text-primary">{stats.reengagementStats.acted}</div>
+                      <div className="text-[10px] font-mono text-muted-foreground uppercase">Acted On</div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-2xl font-bold font-mono text-green-400">{stats.reengagementStats.conversionRate}%</div>
+                      <div className="text-[10px] font-mono text-muted-foreground uppercase">Conversion</div>
+                    </div>
+                  </div>
+                  {stats.reengagementStats.total === 0 && (
+                    <p className="text-xs text-muted-foreground text-center">
+                      Use the Opportunities page to run reanimation on parked candidates.
+                    </p>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         )}

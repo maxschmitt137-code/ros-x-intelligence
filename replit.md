@@ -55,7 +55,7 @@ Every package extends `tsconfig.base.json` which sets `composite: true`. The roo
 ## ROS X — Recruiting Intelligence Platform
 
 ### Overview
-ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with 4 tabs: Feed, Pipeline, Scout, Intel.
+ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with pages: Feed, Pipeline, Scout, Roles, Inbox, Opportunities, Intel.
 
 ### Key Concepts
 - **Placement Energy (PE)**: Score 0-100 measuring a candidate's likelihood to move
@@ -68,7 +68,10 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with 4
 - **AI Outreach Generator**: POST /api/outreach/generate — generates personalised messages per candidate using OpenAI (gpt-5-mini). Adapts to hook type, state, best channel, location (auto German for DE candidates).
 - **GitHub Radar (Scout tab)**: 5 search buckets × 6 queries each. Live search → scoring → one-click import. Custom query support.
 - **Pipeline**: Kanban-style view by state.
-- **Intel**: Aggregated stats from DB.
+- **Opportunities Router**: Decision engine for who to contact today, for which role, at which company, via which channel.
+- **Company Truth Layer**: Per-company behavioral intelligence (response speed, offer acceptance, dropoff risk, SHP/freelancer fit).
+- **Reanimation Engine**: Auto-generates reengagement suggestions for parked/no-reply candidates.
+- **Intel**: Aggregated stats including Top EV Opportunities, Company Truth Leaderboard, Reengagement stats.
 
 ### API Routes
 - `GET/POST /api/candidates` — CRUD + scoring engine
@@ -88,6 +91,9 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with 4
 ### Database
 - `candidates` table: all scoring fields, state, stack, type, hookType, bestChannel, switchReason
 - `outcomes` table: outcome logging with hook/channel tracking
+- `opportunities` table: opportunity scores (matchFit, timing, closeProb, companyQuality, reachability, strategic, opportunityScore), expectedValue, confidenceLevel, evidenceCount, missingSignals, whyNow, counterEvidence, decisionSentence, recommendedAction — unique on (candidateId, company, hookType, channel)
+- `company_truth` table: per-company behavioral signals — responseSpeedScore, offerAcceptanceScore, processQualityScore, roleClarityScore, candidateDropoffRisk, freelancerFitScore, silentHighPerformerFitScore, underutilizedFreelancerFitScore, averageTimeToDecision
+- `reengagement_suggestions` table: generated reengagement suggestions with suggestedHook, suggestedChannel, triggerReason, urgencyLevel, confidenceLevel, isActed
 
 ### Seed Data
 Run `pnpm --filter @workspace/scripts run seed-ros-x` to seed 10 demo candidates (skips if already seeded).
