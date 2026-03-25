@@ -1,0 +1,233 @@
+Ja. Hier sind konkrete GitHub-Queries für echte Suche, so dass du sie direkt als q-Strings in Replit nutzen kannst.
+
+Wichtig: GitHub unterstützt für User Search u. a. type, location, repos, language, created und followers; für die REST Search API baust du den Query-String als Kombination aus Keywords und Qualifiers, und die Search-API liefert pro Suche bis zu 1.000 Resultate.  ￼
+
+1. Was du zuerst wirklich suchen solltest
+
+Für ROS X würde ich die Suche in 4 Buckets aufteilen:
+
+A. Underutilized Freelancer
+B. Silent High Performer
+C. Active Hunter / fast responder
+D. Senior DACH / nearshore fit
+
+⸻
+
+2. Direkte User-Search-Queries
+
+Die hier kannst du direkt als q an /search/users geben.
+
+A. Underutilized Freelancer
+
+freelance developer in:bio location:germany type:user repos:>5 followers:<80
+
+freelance fullstack in:bio location:germany language:typescript repos:>8 followers:<100
+
+contractor in:bio location:germany language:php repos:>5 followers:<80
+
+available for hire in:bio location:germany language:javascript repos:>5
+
+freelance in:bio location:berlin language:typescript repos:>8 followers:<120
+
+freelance in:bio location:düsseldorf language:php repos:>4 followers:<60
+
+consulting in:bio location:poland language:typescript repos:>6 followers:<90
+
+independent in:bio location:portugal language:javascript repos:>6 followers:<90
+
+Warum die gut sind: GitHub User Search kann Bio, Standort, Repo-Anzahl, Sprache und Follower filtern; genau diese Kombination hilft dir, sichtbare Offenheit plus geringe Markt-Sättigung zu finden.  ￼
+
+⸻
+
+B. Silent High Performer
+
+location:germany language:typescript repos:>20 followers:5..80
+
+location:germany language:php repos:>15 followers:3..60
+
+location:germany language:python repos:>20 followers:5..100
+
+location:poland language:typescript repos:>25 followers:5..80
+
+location:portugal language:javascript repos:>18 followers:5..70
+
+location:spain language:python repos:>20 followers:5..90
+
+location:netherlands language:typescript repos:>20 followers:5..100
+
+Logik: viele Repos, aber relativ wenige Follower = oft Substanz > Sichtbarkeit. GitHub erlaubt genau diese Filter über repos, followers, location, language.  ￼
+
+⸻
+
+C. Active Hunter / klare Wechselsignale
+
+"open to work" in:bio language:typescript type:user
+
+"looking for opportunities" in:bio language:python type:user
+
+"available for work" in:bio language:javascript type:user
+
+"open to opportunities" in:bio location:europe type:user
+
+"seeking" in:bio "developer" location:germany type:user
+
+"remote work" in:bio language:typescript repos:>5
+
+GitHub durchsucht bei Users Name, Login und öffentliche E-Mail; mit in:bio steuerst du Keywords im Profiltext. Mehrwort-Begriffe solltest du in Anführungszeichen setzen.  ￼
+
+⸻
+
+D. Senior DACH / freshcells-artige Kandidaten
+
+Für PHP / Node / TS / React / Kubernetes-ähnliche Rollen:
+
+location:germany language:php repos:>10 followers:<150
+
+location:germany language:typescript repos:>12 followers:<150
+
+location:germany language:javascript repos:>15 followers:<150
+
+location:poland language:php repos:>8 followers:<100
+
+location:poland language:typescript repos:>10 followers:<120
+
+location:portugal language:typescript repos:>10 followers:<120
+
+location:spain language:javascript repos:>12 followers:<120
+
+location:netherlands language:php repos:>8 followers:<120
+
+
+⸻
+
+3. Queries für neuere, hungrige Accounts
+
+GitHub User Search unterstützt auch created: im ISO-Format. Das ist nützlich für Leute, die noch nicht ewig aufgebaut haben, aber schon Aktivität zeigen.  ￼
+
+location:germany language:typescript repos:>8 created:>=2021-01-01 followers:<60
+
+location:poland language:javascript repos:>10 created:>=2022-01-01 followers:<50
+
+freelance in:bio language:php created:>=2020-01-01 repos:>6 followers:<70
+
+
+⸻
+
+4. Repo-Search-Queries, um starke Builder zu finden
+
+Zusätzlich zu User Search würde ich Repos durchsuchen. GitHub Repo Search unterstützt u. a. stars, pushed, language, topic, user, org, fork, archived.  ￼
+
+Gute Repo-Suchen für Talent Discovery
+
+language:typescript stars:5..80 pushed:>=2025-01-01 topic:react fork:false archived:false
+
+language:php stars:3..60 pushed:>=2025-01-01 fork:false archived:false
+
+language:javascript stars:5..100 pushed:>=2025-01-01 topic:nodejs fork:false
+
+language:python stars:5..100 pushed:>=2025-01-01 topic:mlops fork:false
+
+language:go stars:3..80 pushed:>=2025-01-01 topic:kubernetes fork:false
+
+Warum Repo Search?
+
+Weil du darüber Leute finden kannst, deren Repos gut und aktiv sind, auch wenn ihr User-Profil schwach ist. Danach ziehst du den Repo-Owner als Kandidaten hoch.
+
+⸻
+
+5. Die 12 besten Start-Queries für ROS X
+
+Wenn du nur mit einem kleinen Satz beginnen willst, nimm diese 12:
+
+[
+  "freelance developer in:bio location:germany type:user repos:>5 followers:<80",
+  "freelance fullstack in:bio location:germany language:typescript repos:>8 followers:<100",
+  "\"open to work\" in:bio language:typescript type:user",
+  "\"looking for opportunities\" in:bio language:python type:user",
+  "location:germany language:typescript repos:>20 followers:5..80",
+  "location:germany language:php repos:>15 followers:3..60",
+  "location:poland language:typescript repos:>25 followers:5..80",
+  "location:portugal language:javascript repos:>18 followers:5..70",
+  "location:germany language:php repos:>10 followers:<150",
+  "location:germany language:javascript repos:>15 followers:<150",
+  "language:typescript stars:5..80 pushed:>=2025-01-01 topic:react fork:false archived:false",
+  "language:php stars:3..60 pushed:>=2025-01-01 fork:false archived:false"
+]
+
+
+⸻
+
+6. So würde ich sie intelligent gruppieren
+
+In Replit am besten nicht einfach alle mischen, sondern nach Intent:
+
+{
+  "underutilized_freelancers": [
+    "freelance developer in:bio location:germany type:user repos:>5 followers:<80",
+    "freelance fullstack in:bio location:germany language:typescript repos:>8 followers:<100",
+    "contractor in:bio location:poland language:typescript repos:>6 followers:<90"
+  ],
+  "active_hunters": [
+    "\"open to work\" in:bio language:typescript type:user",
+    "\"looking for opportunities\" in:bio language:python type:user",
+    "\"open to opportunities\" in:bio location:europe type:user"
+  ],
+  "silent_high_performers": [
+    "location:germany language:typescript repos:>20 followers:5..80",
+    "location:germany language:php repos:>15 followers:3..60",
+    "location:portugal language:javascript repos:>18 followers:5..70"
+  ],
+  "repo_discovery": [
+    "language:typescript stars:5..80 pushed:>=2025-01-01 topic:react fork:false archived:false",
+    "language:php stars:3..60 pushed:>=2025-01-01 fork:false archived:false",
+    "language:go stars:3..80 pushed:>=2025-01-01 topic:kubernetes fork:false"
+  ]
+}
+
+
+⸻
+
+7. Was du danach mit den Treffern machen solltest
+
+Nicht jeder Treffer ist gut. Ich würde dann nur Kandidaten weiterverarbeiten, wenn mindestens 3 von 5 Punkten erfüllt sind:
+	•	Bio hat Offenheitssignal
+	•	Repos > 8
+	•	Website oder Kontakt vorhanden
+	•	Standort DACH / EU-remote-fit
+	•	sinnvolle Kernsprache für deine Zielrolle
+
+⸻
+
+8. Zwei wichtige Grenzen
+
+GitHub Search ist stark, aber es sieht nicht direkt:
+	•	echte Auslastung auf Malt/Upwork
+	•	aktuelles Gehalt
+	•	echte Wechselbereitschaft außerhalb öffentlicher Signale
+
+Die REST Search API ist außerdem limitiert: Suchanfragen haben eine eigene Rate-Limit-Regel, liefern höchstens 1.000 Ergebnisse pro Suche, und zu breite Queries können incomplete_results:true zurückgeben.  ￼
+
+⸻
+
+9. Mein ehrlicher Rat für deine erste echte Version
+
+Starte nicht mit 100 Queries.
+Starte mit diesen 6:
+
+[
+  "freelance developer in:bio location:germany type:user repos:>5 followers:<80",
+  "\"open to work\" in:bio language:typescript type:user",
+  "location:germany language:typescript repos:>20 followers:5..80",
+  "location:germany language:php repos:>15 followers:3..60",
+  "location:poland language:typescript repos:>25 followers:5..80",
+  "language:typescript stars:5..80 pushed:>=2025-01-01 topic:react fork:false archived:false"
+]
+
+Damit findest du schon:
+	•	Freelancer mit Druck
+	•	offen suchende Kandidaten
+	•	stille starke Builder
+	•	nearshore DACH-fit Kandidaten
+	•	aktive Repo-Owner
+
+Wenn du willst, mache ich dir als Nächstes die komplette Replit-Struktur für die Suche: also exakt, welche Query in welchen Bucket, welche Felder du aus GitHub speichern solltest und welche Regeln daraus automatisch den PE-Score berechnen.
