@@ -118,10 +118,23 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
 
           <div className="grid grid-cols-1 gap-2 w-full max-w-[140px] text-right mt-2">
             {candidate.qualificationScore != null ? (
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-muted-foreground flex items-center gap-1"><BrainCircuit className="w-3 h-3"/> Qual</span>
-                <span className="font-mono text-white">{candidate.qualificationScore}</span>
-              </div>
+              candidate.templateScoreDelta != null && candidate.templateScoreDelta !== 0 ? (
+                <div className="flex flex-col items-end gap-0.5 text-xs">
+                  <span className="text-muted-foreground flex items-center gap-1"><BrainCircuit className="w-3 h-3"/> Qual</span>
+                  <span className="font-mono text-white font-bold">{candidate.qualificationScore}</span>
+                  <span className={clsx(
+                    "text-[10px] font-mono",
+                    candidate.templateScoreDelta > 0 ? "text-success" : "text-destructive"
+                  )}>
+                    {candidate.templateScoreDelta > 0 ? "+" : ""}{candidate.templateScoreDelta} tpl
+                  </span>
+                </div>
+              ) : (
+                <div className="flex justify-between items-center text-xs">
+                  <span className="text-muted-foreground flex items-center gap-1"><BrainCircuit className="w-3 h-3"/> Qual</span>
+                  <span className="font-mono text-white">{candidate.qualificationScore}</span>
+                </div>
+              )
             ) : (
               <div className="flex justify-between items-center text-xs">
                 <span className="text-muted-foreground flex items-center gap-1"><BrainCircuit className="w-3 h-3"/> Alpha</span>

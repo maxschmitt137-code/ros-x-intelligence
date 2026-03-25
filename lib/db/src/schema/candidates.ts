@@ -83,6 +83,7 @@ export const candidatesTable = pgTable("candidates", {
   importedFromBucket: text("imported_from_bucket"),
   importedFromQuery: text("imported_from_query"),
   importedWithRoleTemplateId: integer("imported_with_role_template_id"),
+  templateScoreDelta: integer("template_score_delta"),
 
   hookType: text("hook_type"),
   bestChannel: text("best_channel"),
@@ -119,6 +120,8 @@ export const outcomesTable = pgTable("outcomes", {
   notes: text("notes"),
   querySource: text("query_source"),
   roleTemplateId: integer("role_template_id").references(() => roleTemplatesTable.id, { onDelete: "set null" }),
+  decisionSource: text("decision_source"),
+  templateScoreDelta: integer("template_score_delta"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

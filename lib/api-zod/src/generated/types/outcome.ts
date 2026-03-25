@@ -16,5 +16,9 @@ export interface Outcome {
   notes?: string | null;
   querySource?: string | null;
   roleTemplateId?: number | null;
+  /** How the hook/channel decision was made (system_default | template_override | operator_override) */
+  decisionSource?: string | null;
+  /** The qualification score delta applied by the template at time of import */
+  templateScoreDelta?: number | null;
   createdAt: Date;
 }

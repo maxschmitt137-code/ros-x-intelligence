@@ -110,6 +110,12 @@ export const ListCandidatesResponseItem = zod.object({
     .number()
     .nullish()
     .describe("Role template used when this candidate was imported"),
+  templateScoreDelta: zod
+    .number()
+    .nullish()
+    .describe(
+      "Net qualification score change applied by role template scoring adjustments",
+    ),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -236,6 +242,12 @@ export const GetCandidateResponse = zod.object({
     .number()
     .nullish()
     .describe("Role template used when this candidate was imported"),
+  templateScoreDelta: zod
+    .number()
+    .nullish()
+    .describe(
+      "Net qualification score change applied by role template scoring adjustments",
+    ),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -342,6 +354,12 @@ export const UpdateCandidateResponse = zod.object({
     .number()
     .nullish()
     .describe("Role template used when this candidate was imported"),
+  templateScoreDelta: zod
+    .number()
+    .nullish()
+    .describe(
+      "Net qualification score change applied by role template scoring adjustments",
+    ),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -448,6 +466,12 @@ export const UpdateCandidateStatusResponse = zod.object({
     .number()
     .nullish()
     .describe("Role template used when this candidate was imported"),
+  templateScoreDelta: zod
+    .number()
+    .nullish()
+    .describe(
+      "Net qualification score change applied by role template scoring adjustments",
+    ),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -514,6 +538,18 @@ export const ListOutcomesResponseItem = zod.object({
   notes: zod.string().nullish(),
   querySource: zod.string().nullish(),
   roleTemplateId: zod.number().nullish(),
+  decisionSource: zod
+    .string()
+    .nullish()
+    .describe(
+      "How the hook\/channel decision was made (system_default | template_override | operator_override)",
+    ),
+  templateScoreDelta: zod
+    .number()
+    .nullish()
+    .describe(
+      "The qualification score delta applied by the template at time of import",
+    ),
   createdAt: zod.date(),
 });
 export const ListOutcomesResponse = zod.array(ListOutcomesResponseItem);
@@ -560,6 +596,18 @@ export const GetStatsResponse = zod.object({
       notes: zod.string().nullish(),
       querySource: zod.string().nullish(),
       roleTemplateId: zod.number().nullish(),
+      decisionSource: zod
+        .string()
+        .nullish()
+        .describe(
+          "How the hook\/channel decision was made (system_default | template_override | operator_override)",
+        ),
+      templateScoreDelta: zod
+        .number()
+        .nullish()
+        .describe(
+          "The qualification score delta applied by the template at time of import",
+        ),
       createdAt: zod.date(),
     }),
   ),
@@ -626,6 +674,50 @@ export const GetStatsResponse = zod.object({
       callBookedRate: zod.number(),
     }),
   ),
+  templatePerformance: zod.array(
+    zod.object({
+      templateId: zod.number(),
+      templateName: zod.string(),
+      imported: zod.number(),
+      promoted: zod.number(),
+      contacted: zod.number(),
+      replied: zod.number(),
+      booked: zod.number(),
+      placed: zod.number(),
+      avgQualScore: zod.number(),
+      avgPlacementEnergy: zod.number(),
+      importToBookedRate: zod
+        .number()
+        .describe(
+          "Percentage of imported candidates that resulted in a booking",
+        ),
+      contactToBookedRate: zod.number(),
+      contactToRepliedRate: zod.number(),
+      bestHook: zod.string().nullish(),
+      bestChannel: zod.string().nullish(),
+      bestCombo: zod
+        .string()
+        .nullish()
+        .describe("Best hook + channel combination"),
+      hookChannelMatrix: zod.array(
+        zod.object({
+          hook: zod.string(),
+          channel: zod.string(),
+          count: zod.number(),
+          booked: zod.number(),
+          replied: zod.number(),
+          conversionRate: zod
+            .number()
+            .describe("Percentage of outcomes that resulted in a booking"),
+          sampleSize: zod.number(),
+          confidence: zod.enum(["low", "medium", "high"]),
+        }),
+      ),
+    }),
+  ),
+  autoInsights: zod
+    .array(zod.string())
+    .describe("Auto-generated learning insights based on real outcome data"),
 });
 
 /**

@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { candidatesTable, outcomesTable } from "@workspace/db/schema";
+import { candidatesTable, outcomesTable, roleTemplatesTable } from "@workspace/db/schema";
 import { desc } from "drizzle-orm";
 
 const router: IRouter = Router();
@@ -21,9 +21,19 @@ const BUCKET_QUERY_COUNTS: Record<string, number> = {
   repo_discovery: 5,
 };
 
+const REPLIED_TYPES = new Set(["replied", "interested"]);
+const CALL_BOOKED_TYPES = new Set(["call_booked", "booked"]);
+const PLACED_TYPES = new Set(["placed"]);
+const CONTACTED_TYPES = new Set([
+  "replied", "interested", "call_booked", "booked", "placed",
+  "not_now", "wrong_timing", "wrong_hook", "comp_mismatch",
+  "process_too_slow", "rejected_by_candidate", "no_reply",
+]);
+
 router.get("/stats", async (_req, res) => {
   const candidates = await db.select().from(candidatesTable);
   const outcomes = await db.select().from(outcomesTable).orderBy(desc(outcomesTable.createdAt));
+  const roleTemplates = await db.select().from(roleTemplatesTable);
 
   const activeCandidates = candidates.filter((c) => c.feedStatus === "active");
   const stagedCount = candidates.filter((c) => c.feedStatus === "staged").length;
@@ -63,17 +73,14 @@ router.get("/stats", async (_req, res) => {
     channel: o.channel ?? null,
     hookUsed: o.hookUsed ?? null,
     notes: o.notes ?? null,
+    querySource: o.querySource ?? null,
+    roleTemplateId: o.roleTemplateId ?? null,
+    decisionSource: o.decisionSource ?? null,
+    templateScoreDelta: o.templateScoreDelta ?? null,
     createdAt: o.createdAt.toISOString(),
   }));
 
-  // Query scoreboard: per-bucket stats for imported candidates
-  const importedCandidates = candidates.filter((c) => c.importedFromBucket != null);
-  const bucketSet = new Set([
-    ...importedCandidates.map((c) => c.importedFromBucket!),
-    ...Object.keys(BUCKET_LABELS),
-  ]);
-
-  // Build map of candidateId → outcomes for conversion funnel
+  // Build candidateId → outcomes map for funnel calcs
   const outcomeByCandidateId = new Map<number, string[]>();
   for (const o of outcomes) {
     const existing = outcomeByCandidateId.get(o.candidateId) ?? [];
@@ -81,42 +88,26 @@ router.get("/stats", async (_req, res) => {
     outcomeByCandidateId.set(o.candidateId, existing);
   }
 
-  const REPLIED_TYPES = new Set(["replied", "interested"]);
-  const CALL_BOOKED_TYPES = new Set(["call_booked", "booked"]);
-  const CONTACTED_TYPES = new Set(["replied", "interested", "call_booked", "booked", "placed", "not_now", "wrong_timing", "wrong_hook", "comp_mismatch", "process_too_slow", "rejected_by_candidate", "no_reply"]);
+  // ─── Query Scoreboard (bucket level) ───────────────────────────────────────
+  const importedCandidates = candidates.filter((c) => c.importedFromBucket != null);
+  const bucketSet = new Set([
+    ...importedCandidates.map((c) => c.importedFromBucket!),
+    ...Object.keys(BUCKET_LABELS),
+  ]);
 
   const queryScoreboard = Array.from(bucketSet).map((bucket) => {
-    const bucketCandidates = importedCandidates.filter((c) => c.importedFromBucket === bucket);
-    const totalFound = bucketCandidates.length;
-    const qualified = bucketCandidates.filter((c) => (c.qualificationScore ?? 0) >= 60).length;
-    const promoted = bucketCandidates.filter((c) => c.feedStatus === "active").length;
-    const parkedCount = bucketCandidates.filter((c) => c.feedStatus === "parked").length;
-    const rejectedCount = bucketCandidates.filter((c) => c.feedStatus === "rejected").length;
-    const stagedInBucket = bucketCandidates.filter((c) => c.feedStatus === "staged").length;
+    const bc = importedCandidates.filter((c) => c.importedFromBucket === bucket);
+    const totalFound = bc.length;
+    const qualified = bc.filter((c) => (c.qualificationScore ?? 0) >= 60).length;
+    const promoted = bc.filter((c) => c.feedStatus === "active").length;
+    const parkedCount = bc.filter((c) => c.feedStatus === "parked").length;
+    const rejectedCount = bc.filter((c) => c.feedStatus === "rejected").length;
+    const stagedInBucket = bc.filter((c) => c.feedStatus === "staged").length;
     const queriesRun = BUCKET_QUERY_COUNTS[bucket] ?? 0;
 
-    // Conversion funnel: contacted → replied → call_booked
-    const contacted = bucketCandidates.filter((c) => {
-      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
-      return cOutcomes.some((o) => CONTACTED_TYPES.has(o));
-    }).length;
-
-    const replied = bucketCandidates.filter((c) => {
-      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
-      return cOutcomes.some((o) => REPLIED_TYPES.has(o));
-    }).length;
-
-    const callBooked = bucketCandidates.filter((c) => {
-      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
-      return cOutcomes.some((o) => CALL_BOOKED_TYPES.has(o));
-    }).length;
-
-    const qualifiedRate = totalFound > 0 ? Math.round((qualified / totalFound) * 100) : 0;
-    const promotedRate = totalFound > 0 ? Math.round((promoted / totalFound) * 100) : 0;
-    const rejectedRate = totalFound > 0 ? Math.round((rejectedCount / totalFound) * 100) : 0;
-    const contactedRate = promoted > 0 ? Math.round((contacted / promoted) * 100) : 0;
-    const repliedRate = contacted > 0 ? Math.round((replied / contacted) * 100) : 0;
-    const callBookedRate = contacted > 0 ? Math.round((callBooked / contacted) * 100) : 0;
+    const contacted = bc.filter((c) => (outcomeByCandidateId.get(c.id) ?? []).some((o) => CONTACTED_TYPES.has(o))).length;
+    const replied = bc.filter((c) => (outcomeByCandidateId.get(c.id) ?? []).some((o) => REPLIED_TYPES.has(o))).length;
+    const callBooked = bc.filter((c) => (outcomeByCandidateId.get(c.id) ?? []).some((o) => CALL_BOOKED_TYPES.has(o))).length;
 
     return {
       bucket,
@@ -128,51 +119,33 @@ router.get("/stats", async (_req, res) => {
       rejected: rejectedCount,
       staged: stagedInBucket,
       queriesRun,
-      qualifiedRate,
-      promotedRate,
-      rejectedRate,
+      qualifiedRate: totalFound > 0 ? Math.round((qualified / totalFound) * 100) : 0,
+      promotedRate: totalFound > 0 ? Math.round((promoted / totalFound) * 100) : 0,
+      rejectedRate: totalFound > 0 ? Math.round((rejectedCount / totalFound) * 100) : 0,
       contacted,
       replied,
       callBooked,
-      contactedRate,
-      repliedRate,
-      callBookedRate,
+      contactedRate: promoted > 0 ? Math.round((contacted / promoted) * 100) : 0,
+      repliedRate: contacted > 0 ? Math.round((replied / contacted) * 100) : 0,
+      callBookedRate: contacted > 0 ? Math.round((callBooked / contacted) * 100) : 0,
     };
   }).filter((row) => row.totalFound > 0 || Object.keys(BUCKET_LABELS).includes(row.bucket));
 
-  // Query-level scoreboard: per-query stats for maximum attribution granularity
+  // ─── Query-level scoreboard ────────────────────────────────────────────────
   const queryLevelCandidates = candidates.filter((c) => c.importedFromQuery != null);
   const queryStringSet = new Set(queryLevelCandidates.map((c) => c.importedFromQuery!));
 
   const queryScoreboardByQuery = Array.from(queryStringSet).map((query) => {
-    const qCandidates = queryLevelCandidates.filter((c) => c.importedFromQuery === query);
-    const totalFound = qCandidates.length;
-    const qualified = qCandidates.filter((c) => (c.qualificationScore ?? 0) >= 60).length;
-    const promoted = qCandidates.filter((c) => c.feedStatus === "active").length;
-    const rejectedCount = qCandidates.filter((c) => c.feedStatus === "rejected").length;
-    const stagedInQuery = qCandidates.filter((c) => c.feedStatus === "staged").length;
+    const qc = queryLevelCandidates.filter((c) => c.importedFromQuery === query);
+    const totalFound = qc.length;
+    const qualified = qc.filter((c) => (c.qualificationScore ?? 0) >= 60).length;
+    const promoted = qc.filter((c) => c.feedStatus === "active").length;
+    const rejectedCount = qc.filter((c) => c.feedStatus === "rejected").length;
+    const stagedInQuery = qc.filter((c) => c.feedStatus === "staged").length;
 
-    const contacted = qCandidates.filter((c) => {
-      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
-      return cOutcomes.some((o) => CONTACTED_TYPES.has(o));
-    }).length;
-
-    const replied = qCandidates.filter((c) => {
-      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
-      return cOutcomes.some((o) => REPLIED_TYPES.has(o));
-    }).length;
-
-    const callBooked = qCandidates.filter((c) => {
-      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
-      return cOutcomes.some((o) => CALL_BOOKED_TYPES.has(o));
-    }).length;
-
-    const qualifiedRate = totalFound > 0 ? Math.round((qualified / totalFound) * 100) : 0;
-    const promotedRate = totalFound > 0 ? Math.round((promoted / totalFound) * 100) : 0;
-    const rejectedRate = totalFound > 0 ? Math.round((rejectedCount / totalFound) * 100) : 0;
-    const contactedRate = promoted > 0 ? Math.round((contacted / promoted) * 100) : 0;
-    const repliedRate = contacted > 0 ? Math.round((replied / contacted) * 100) : 0;
-    const callBookedRate = contacted > 0 ? Math.round((callBooked / contacted) * 100) : 0;
+    const contacted = qc.filter((c) => (outcomeByCandidateId.get(c.id) ?? []).some((o) => CONTACTED_TYPES.has(o))).length;
+    const replied = qc.filter((c) => (outcomeByCandidateId.get(c.id) ?? []).some((o) => REPLIED_TYPES.has(o))).length;
+    const callBooked = qc.filter((c) => (outcomeByCandidateId.get(c.id) ?? []).some((o) => CALL_BOOKED_TYPES.has(o))).length;
 
     return {
       query,
@@ -181,17 +154,193 @@ router.get("/stats", async (_req, res) => {
       promoted,
       rejected: rejectedCount,
       staged: stagedInQuery,
-      qualifiedRate,
-      promotedRate,
-      rejectedRate,
+      qualifiedRate: totalFound > 0 ? Math.round((qualified / totalFound) * 100) : 0,
+      promotedRate: totalFound > 0 ? Math.round((promoted / totalFound) * 100) : 0,
+      rejectedRate: totalFound > 0 ? Math.round((rejectedCount / totalFound) * 100) : 0,
       contacted,
       replied,
       callBooked,
-      contactedRate,
-      repliedRate,
-      callBookedRate,
+      contactedRate: promoted > 0 ? Math.round((contacted / promoted) * 100) : 0,
+      repliedRate: contacted > 0 ? Math.round((replied / contacted) * 100) : 0,
+      callBookedRate: contacted > 0 ? Math.round((callBooked / contacted) * 100) : 0,
     };
   }).sort((a, b) => b.totalFound - a.totalFound).slice(0, 20);
+
+  // ─── Template Performance Analytics ───────────────────────────────────────
+  const templateById = new Map(roleTemplates.map((t) => [t.id, t]));
+
+  // Collect all template IDs seen across candidates + outcomes
+  const templateIdSet = new Set<number>();
+  for (const c of candidates) {
+    if (c.importedWithRoleTemplateId) templateIdSet.add(c.importedWithRoleTemplateId);
+  }
+  for (const o of outcomes) {
+    if (o.roleTemplateId) templateIdSet.add(o.roleTemplateId);
+  }
+
+  // Build outcomesByCandidate with full outcome objects for hook/channel analytics
+  const fullOutcomesByCandidate = new Map<number, typeof outcomesTable.$inferSelect[]>();
+  for (const o of outcomes) {
+    const arr = fullOutcomesByCandidate.get(o.candidateId) ?? [];
+    arr.push(o);
+    fullOutcomesByCandidate.set(o.candidateId, arr);
+  }
+
+  const templatePerformance = Array.from(templateIdSet).map((tplId) => {
+    const tpl = templateById.get(tplId);
+    const tplName = tpl?.name ?? `Template #${tplId}`;
+
+    // Candidates imported under this template
+    const tplCandidates = candidates.filter((c) => c.importedWithRoleTemplateId === tplId);
+    const imported = tplCandidates.length;
+    const promoted = tplCandidates.filter((c) => c.feedStatus === "active").length;
+    const avgQualScore = imported > 0
+      ? Math.round(tplCandidates.reduce((s, c) => s + (c.qualificationScore ?? 0), 0) / imported)
+      : 0;
+    const avgPlacementEnergy = imported > 0
+      ? Math.round(tplCandidates.reduce((s, c) => s + c.placementEnergy, 0) / imported)
+      : 0;
+
+    // Outcomes attributed to this template (by roleTemplateId on outcomes)
+    const tplOutcomes = outcomes.filter((o) => o.roleTemplateId === tplId);
+    const contactedCandidateIds = new Set(tplOutcomes.filter((o) => CONTACTED_TYPES.has(o.outcomeType)).map((o) => o.candidateId));
+    const repliedCandidateIds = new Set(tplOutcomes.filter((o) => REPLIED_TYPES.has(o.outcomeType)).map((o) => o.candidateId));
+    const bookedCandidateIds = new Set(tplOutcomes.filter((o) => CALL_BOOKED_TYPES.has(o.outcomeType)).map((o) => o.candidateId));
+    const placedCandidateIds = new Set(tplOutcomes.filter((o) => PLACED_TYPES.has(o.outcomeType)).map((o) => o.candidateId));
+
+    const contacted = contactedCandidateIds.size;
+    const replied = repliedCandidateIds.size;
+    const booked = bookedCandidateIds.size;
+    const placedCount = placedCandidateIds.size;
+
+    // Hook × Channel matrix for this template
+    type MatrixKey = string;
+    const matrix = new Map<MatrixKey, { count: number; booked: number; replied: number }>();
+    for (const o of tplOutcomes) {
+      const hook = o.hookUsed ?? "unknown";
+      const channel = o.channel ?? "unknown";
+      const key: MatrixKey = `${hook}||${channel}`;
+      const entry = matrix.get(key) ?? { count: 0, booked: 0, replied: 0 };
+      entry.count++;
+      if (CALL_BOOKED_TYPES.has(o.outcomeType)) entry.booked++;
+      if (REPLIED_TYPES.has(o.outcomeType)) entry.replied++;
+      matrix.set(key, entry);
+    }
+
+    const hookChannelMatrix = Array.from(matrix.entries()).map(([key, val]) => {
+      const [hook, channel] = key.split("||");
+      const conversionRate = val.count > 0 ? Math.round((val.booked / val.count) * 100) : 0;
+      const confidence = val.count >= 10 ? "high" : val.count >= 3 ? "medium" : "low";
+      return { hook: hook!, channel: channel!, count: val.count, booked: val.booked, replied: val.replied, conversionRate, sampleSize: val.count, confidence };
+    }).sort((a, b) => b.booked - a.booked || b.count - a.count);
+
+    const bestCombo = hookChannelMatrix[0] ?? null;
+
+    // Best-performing hook by booking rate (min 2 outcomes)
+    const hookMap = new Map<string, { count: number; booked: number }>();
+    for (const o of tplOutcomes) {
+      if (!o.hookUsed) continue;
+      const e = hookMap.get(o.hookUsed) ?? { count: 0, booked: 0 };
+      e.count++;
+      if (CALL_BOOKED_TYPES.has(o.outcomeType)) e.booked++;
+      hookMap.set(o.hookUsed, e);
+    }
+    const bestHook = Array.from(hookMap.entries())
+      .filter(([, v]) => v.count >= 2)
+      .sort((a, b) => (b[1].booked / b[1].count) - (a[1].booked / a[1].count))[0]?.[0] ?? null;
+
+    // Best-performing channel
+    const channelMap = new Map<string, { count: number; booked: number }>();
+    for (const o of tplOutcomes) {
+      if (!o.channel) continue;
+      const e = channelMap.get(o.channel) ?? { count: 0, booked: 0 };
+      e.count++;
+      if (CALL_BOOKED_TYPES.has(o.outcomeType)) e.booked++;
+      channelMap.set(o.channel, e);
+    }
+    const bestChannel = Array.from(channelMap.entries())
+      .filter(([, v]) => v.count >= 2)
+      .sort((a, b) => (b[1].booked / b[1].count) - (a[1].booked / a[1].count))[0]?.[0] ?? null;
+
+    const importToBookedRate = imported > 0 ? Math.round((booked / imported) * 100) : 0;
+    const contactToBookedRate = contacted > 0 ? Math.round((booked / contacted) * 100) : 0;
+    const contactToRepliedRate = contacted > 0 ? Math.round((replied / contacted) * 100) : 0;
+
+    return {
+      templateId: tplId,
+      templateName: tplName,
+      imported,
+      promoted,
+      contacted,
+      replied,
+      booked,
+      placed: placedCount,
+      avgQualScore,
+      avgPlacementEnergy,
+      importToBookedRate,
+      contactToBookedRate,
+      contactToRepliedRate,
+      bestHook,
+      bestChannel,
+      bestCombo: bestCombo ? `${bestCombo.hook} + ${bestCombo.channel}` : null,
+      hookChannelMatrix,
+    };
+  }).sort((a, b) => b.imported - a.imported);
+
+  // ─── Auto-Learning Insights ────────────────────────────────────────────────
+  const autoInsights: string[] = [];
+
+  for (const tpl of templatePerformance) {
+    // High import but low booking conversion
+    if (tpl.imported >= 3 && tpl.importToBookedRate < 15 && tpl.booked === 0) {
+      autoInsights.push(
+        `Template "${tpl.templateName}" has ${tpl.imported} imports but no bookings yet — hook/channel mix may need adjustment.`
+      );
+    }
+
+    // Best performing combo
+    if (tpl.booked >= 2 && tpl.bestCombo) {
+      autoInsights.push(
+        `Template "${tpl.templateName}" converts best with ${tpl.bestCombo} (${tpl.contactToBookedRate}% contact→booked rate).`
+      );
+    }
+
+    // High contact-to-reply rate
+    if (tpl.contacted >= 3 && tpl.contactToRepliedRate >= 50) {
+      autoInsights.push(
+        `Template "${tpl.templateName}" drives strong reply rates (${tpl.contactToRepliedRate}% of contacted candidates reply).`
+      );
+    }
+
+    // Low contact rate on promoted candidates
+    if (tpl.promoted >= 5 && tpl.contacted === 0) {
+      autoInsights.push(
+        `Template "${tpl.templateName}" has ${tpl.promoted} promoted candidates that have never been contacted.`
+      );
+    }
+  }
+
+  // Global insights from outcome patterns
+  const wrongHookCount = outcomeBreakdown["wrong_hook"] ?? 0;
+  const totalOutcomes = outcomes.length;
+  if (totalOutcomes >= 10 && wrongHookCount / totalOutcomes > 0.20) {
+    autoInsights.push(
+      `Wrong hook accounts for ${Math.round((wrongHookCount / totalOutcomes) * 100)}% of all outcomes — review hook recommendations across templates.`
+    );
+  }
+
+  // Contactability signal: candidates with no email or email-alternative
+  const lowContactabilityImported = candidates.filter(
+    (c) => c.importedWithRoleTemplateId != null && (c.contactability ?? 0) < 0.3
+  ).length;
+  if (lowContactabilityImported >= 3) {
+    autoInsights.push(
+      `${lowContactabilityImported} template-imported candidates have low contactability — adjust template filters to prioritize reachable profiles.`
+    );
+  }
+
+  // Limit to 4 most relevant insights
+  const finalInsights = autoInsights.slice(0, 4);
 
   res.json({
     totalCandidates,
@@ -206,6 +355,8 @@ router.get("/stats", async (_req, res) => {
     recentOutcomes,
     queryScoreboard,
     queryScoreboardByQuery,
+    templatePerformance,
+    autoInsights: finalInsights,
   });
 });
 

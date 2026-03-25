@@ -66,6 +66,8 @@ export interface Candidate {
   importedFromQuery?: string | null;
   /** Role template used when this candidate was imported */
   importedWithRoleTemplateId?: number | null;
+  /** Net qualification score change applied by role template scoring adjustments */
+  templateScoreDelta?: number | null;
   createdAt: Date;
   updatedAt: Date;
   lastOutcomeType?: string | null;

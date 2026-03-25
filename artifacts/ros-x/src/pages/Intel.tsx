@@ -1,9 +1,196 @@
 import { Layout } from "@/components/Layout";
-import { useGetStats, type BucketScoreboardRow, type QueryScoreboardRow } from "@workspace/api-client-react";
+import {
+  useGetStats,
+  type BucketScoreboardRow,
+  type QueryScoreboardRow,
+  type TemplatePerformanceRow,
+} from "@workspace/api-client-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
-import { Users, PhoneCall, ThermometerSun, Briefcase, Activity, AlertTriangle, BarChart3 } from "lucide-react";
+import {
+  Users, PhoneCall, ThermometerSun, Briefcase, Activity, AlertTriangle,
+  BarChart3, Lightbulb, Target, Zap,
+} from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
+
+function AutoInsightsPanel({ insights }: { insights: string[] }) {
+  if (!insights || insights.length === 0) return null;
+  return (
+    <div className="glass-panel p-5 rounded-2xl border border-warning/20 bg-warning/5 animate-slide-up" style={{ animationDelay: "0.05s" }}>
+      <div className="flex items-center gap-2 mb-4">
+        <Lightbulb className="w-5 h-5 text-warning" />
+        <h3 className="text-base font-display font-semibold text-white">Auto-Learning Insights</h3>
+        <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">— generated from real outcome data</span>
+      </div>
+      <div className="space-y-2">
+        {insights.map((insight, i) => (
+          <div key={i} className="flex items-start gap-2 text-sm text-warning/90">
+            <span className="mt-0.5 shrink-0 w-1.5 h-1.5 rounded-full bg-warning/60 mt-1.5" />
+            {insight}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TemplatePerformanceTable({ rows }: { rows: TemplatePerformanceRow[] }) {
+  if (!rows || rows.length === 0) return null;
+  const hasOutcomes = rows.some((r) => r.contacted > 0);
+  return (
+    <div className="glass-panel p-6 rounded-2xl animate-slide-up" style={{ animationDelay: "0.17s" }}>
+      <div className="flex items-center gap-2 mb-4">
+        <Target className="w-5 h-5 text-primary" />
+        <h3 className="text-lg font-display font-semibold text-white">Template Performance</h3>
+        <span className="text-xs text-muted-foreground">— conversion funnel per role template</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="text-muted-foreground border-b border-border/30">
+              <th className="text-left py-2 pr-3 font-mono uppercase text-[10px]">Template</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Imported</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Promoted</th>
+              {hasOutcomes && (
+                <>
+                  <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Contacted</th>
+                  <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Replied</th>
+                  <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Booked</th>
+                  <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Placed</th>
+                  <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Import→Booked</th>
+                </>
+              )}
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Avg Qual</th>
+              <th className="text-right py-2 pl-2 font-mono uppercase text-[10px]">Best Combo</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.templateId} className="border-b border-border/20 hover:bg-secondary/20 transition-colors">
+                <td className="py-2 pr-3 text-white font-medium max-w-[160px] truncate" title={row.templateName}>
+                  {row.templateName}
+                </td>
+                <td className="py-2 px-2 text-right font-mono text-muted-foreground">{row.imported}</td>
+                <td className="py-2 px-2 text-right font-mono">
+                  <span className={clsx(row.promoted > 0 ? "text-primary" : "text-muted-foreground")}>
+                    {row.promoted}
+                  </span>
+                </td>
+                {hasOutcomes && (
+                  <>
+                    <td className="py-2 px-2 text-right font-mono">
+                      <span className={clsx(row.contacted > 0 ? "text-primary" : "text-muted-foreground")}>
+                        {row.contacted}
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right font-mono">
+                      <span className={clsx(row.replied > 0 ? "text-success" : "text-muted-foreground")}>
+                        {row.replied}
+                        {row.contactToRepliedRate > 0 && (
+                          <span className="text-muted-foreground text-[10px] ml-1">({row.contactToRepliedRate}%)</span>
+                        )}
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right font-mono">
+                      <span className={clsx(row.booked > 0 ? "text-success" : "text-muted-foreground")}>
+                        {row.booked}
+                        {row.contactToBookedRate > 0 && (
+                          <span className="text-muted-foreground text-[10px] ml-1">({row.contactToBookedRate}%)</span>
+                        )}
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right font-mono">
+                      <span className={clsx(row.placed > 0 ? "text-purple-400" : "text-muted-foreground")}>
+                        {row.placed}
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right font-mono">
+                      <span className={clsx(
+                        row.importToBookedRate >= 20 ? "text-success" :
+                        row.importToBookedRate >= 10 ? "text-warning" : "text-muted-foreground"
+                      )}>
+                        {row.importToBookedRate}%
+                      </span>
+                    </td>
+                  </>
+                )}
+                <td className="py-2 px-2 text-right font-mono text-white">{row.avgQualScore}</td>
+                <td className="py-2 pl-2 text-right font-mono text-[10px]">
+                  {row.bestCombo ? (
+                    <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+                      {row.bestCombo}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function HookChannelSection({ rows }: { rows: TemplatePerformanceRow[] }) {
+  const templatesWithMatrix = rows.filter((r) => r.hookChannelMatrix && r.hookChannelMatrix.length > 0);
+  if (templatesWithMatrix.length === 0) return null;
+
+  return (
+    <div className="glass-panel p-6 rounded-2xl animate-slide-up" style={{ animationDelay: "0.22s" }}>
+      <div className="flex items-center gap-2 mb-5">
+        <Zap className="w-5 h-5 text-warning" />
+        <h3 className="text-lg font-display font-semibold text-white">Hook × Channel Matrix</h3>
+        <span className="text-xs text-muted-foreground">— which combinations drive bookings per template</span>
+      </div>
+      <div className="space-y-6">
+        {templatesWithMatrix.map((tpl) => (
+          <div key={tpl.templateId}>
+            <div className="text-sm font-medium text-white mb-2 font-display">{tpl.templateName}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {tpl.hookChannelMatrix.slice(0, 6).map((entry, i) => {
+                const isTop = i === 0 && entry.booked > 0;
+                return (
+                  <div
+                    key={`${entry.hook}-${entry.channel}`}
+                    className={clsx(
+                      "p-3 rounded-xl border text-xs",
+                      isTop
+                        ? "bg-success/10 border-success/20"
+                        : "bg-card/40 border-border/40"
+                    )}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className={clsx("font-medium", isTop ? "text-success" : "text-white")}>
+                        {entry.hook}
+                      </span>
+                      <span className={clsx(
+                        "text-[10px] font-mono px-1.5 py-0.5 rounded",
+                        entry.confidence === "high" ? "bg-success/20 text-success" :
+                        entry.confidence === "medium" ? "bg-warning/20 text-warning" :
+                        "bg-secondary text-muted-foreground"
+                      )}>
+                        {entry.confidence}
+                      </span>
+                    </div>
+                    <div className="text-muted-foreground mb-2">via <span className="text-white">{entry.channel}</span></div>
+                    <div className="flex justify-between text-[10px] font-mono">
+                      <span className="text-muted-foreground">{entry.count} outcomes</span>
+                      <span className={clsx(entry.booked > 0 ? "text-success" : "text-muted-foreground")}>
+                        {entry.booked} booked ({entry.conversionRate}%)
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function QueryFunnelScoreboard({ rows }: { rows: BucketScoreboardRow[] }) {
   const hasData = rows.some((r) => r.totalFound > 0);
@@ -177,7 +364,6 @@ export default function Intel() {
 
   if (!stats) return <Layout><div className="p-8 text-white">No intel available.</div></Layout>;
 
-  // Format data for Recharts
   const outcomeData = Object.entries(stats.outcomeBreakdown).map(([name, value]) => ({
     name: name.replace('_', ' ').toUpperCase(),
     value
@@ -204,6 +390,11 @@ export default function Intel() {
           <h1 className="text-3xl font-display font-bold text-white mb-2">Market Intelligence</h1>
           <p className="text-muted-foreground">Aggregated telemetry from outreach operations.</p>
         </div>
+
+        {/* Auto-Learning Insights — amber callout at the top */}
+        {stats.autoInsights && stats.autoInsights.length > 0 && (
+          <AutoInsightsPanel insights={stats.autoInsights} />
+        )}
 
         {/* Top KPI Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 animate-fade-in">
@@ -274,6 +465,16 @@ export default function Intel() {
 
         </div>
 
+        {/* Template Performance */}
+        {stats.templatePerformance && stats.templatePerformance.length > 0 && (
+          <TemplatePerformanceTable rows={stats.templatePerformance} />
+        )}
+
+        {/* Hook × Channel Matrix */}
+        {stats.templatePerformance && stats.templatePerformance.length > 0 && (
+          <HookChannelSection rows={stats.templatePerformance} />
+        )}
+
         {/* Query Conversion Funnel */}
         {stats.queryScoreboard && <QueryFunnelScoreboard rows={stats.queryScoreboard} />}
 
@@ -290,7 +491,12 @@ export default function Intel() {
                   <div className="w-2 h-2 rounded-full bg-primary shadow-[0_0_8px_rgba(0,229,255,0.8)]" />
                   <div>
                     <div className="text-sm font-medium text-white">Target #{outcome.candidateId}</div>
-                    <div className="text-xs text-muted-foreground font-mono">Logged {outcome.outcomeType.replace('_', ' ')}</div>
+                    <div className="text-xs text-muted-foreground font-mono flex items-center gap-2">
+                      Logged {outcome.outcomeType.replace('_', ' ')}
+                      {outcome.decisionSource === "template_override" && (
+                        <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 text-[10px]">template</span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <div className="text-xs text-muted-foreground font-mono">

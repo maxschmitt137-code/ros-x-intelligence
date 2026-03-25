@@ -118,6 +118,8 @@ export interface Candidate {
   importedFromQuery?: string | null;
   /** Role template used when this candidate was imported */
   importedWithRoleTemplateId?: number | null;
+  /** Net qualification score change applied by role template scoring adjustments */
+  templateScoreDelta?: number | null;
   createdAt: string;
   updatedAt: string;
   lastOutcomeType?: string | null;
@@ -257,6 +259,10 @@ export interface Outcome {
   notes?: string | null;
   querySource?: string | null;
   roleTemplateId?: number | null;
+  /** How the hook/channel decision was made (system_default | template_override | operator_override) */
+  decisionSource?: string | null;
+  /** The qualification score delta applied by the template at time of import */
+  templateScoreDelta?: number | null;
   createdAt: string;
 }
 
@@ -350,6 +356,49 @@ export interface QueryScoreboardRow {
   callBookedRate: number;
 }
 
+export type HookChannelMatrixEntryConfidence =
+  (typeof HookChannelMatrixEntryConfidence)[keyof typeof HookChannelMatrixEntryConfidence];
+
+export const HookChannelMatrixEntryConfidence = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+} as const;
+
+export interface HookChannelMatrixEntry {
+  hook: string;
+  channel: string;
+  count: number;
+  booked: number;
+  replied: number;
+  /** Percentage of outcomes that resulted in a booking */
+  conversionRate: number;
+  sampleSize: number;
+  confidence: HookChannelMatrixEntryConfidence;
+}
+
+export interface TemplatePerformanceRow {
+  templateId: number;
+  templateName: string;
+  imported: number;
+  promoted: number;
+  contacted: number;
+  replied: number;
+  booked: number;
+  placed: number;
+  avgQualScore: number;
+  avgPlacementEnergy: number;
+  /** Percentage of imported candidates that resulted in a booking */
+  importToBookedRate: number;
+  contactToBookedRate: number;
+  contactToRepliedRate: number;
+  bestHook?: string | null;
+  bestChannel?: string | null;
+  /** Best hook + channel combination */
+  bestCombo?: string | null;
+  hookChannelMatrix: HookChannelMatrixEntry[];
+}
+
 export interface PipelineStats {
   totalCandidates: number;
   /** Candidates awaiting review in Inbox */
@@ -364,6 +413,9 @@ export interface PipelineStats {
   recentOutcomes: Outcome[];
   queryScoreboard: BucketScoreboardRow[];
   queryScoreboardByQuery: QueryScoreboardRow[];
+  templatePerformance: TemplatePerformanceRow[];
+  /** Auto-generated learning insights based on real outcome data */
+  autoInsights: string[];
 }
 
 export type ListCandidatesParams = {

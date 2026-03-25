@@ -480,6 +480,10 @@ components:
           type: integer
           nullable: true
           description: Role template used when this candidate was imported
+        templateScoreDelta:
+          type: integer
+          nullable: true
+          description: Net qualification score change applied by role template scoring adjustments
         createdAt:
           type: string
           format: date-time
@@ -650,6 +654,14 @@ components:
         roleTemplateId:
           type: integer
           nullable: true
+        decisionSource:
+          type: string
+          nullable: true
+          description: How the hook/channel decision was made (system_default | template_override | operator_override)
+        templateScoreDelta:
+          type: integer
+          nullable: true
+          description: The qualification score delta applied by the template at time of import
         createdAt:
           type: string
           format: date-time
@@ -790,6 +802,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QueryScoreboardRow"
+        templatePerformance:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplatePerformanceRow"
+        autoInsights:
+          type: array
+          items:
+            type: string
+          description: Auto-generated learning insights based on real outcome data
       required:
         - totalCandidates
         - stagedCount
@@ -803,6 +824,8 @@ components:
         - recentOutcomes
         - queryScoreboard
         - queryScoreboardByQuery
+        - templatePerformance
+        - autoInsights
 
     FailurePattern:
       type: object
@@ -937,3 +960,94 @@ components:
         - contactedRate
         - repliedRate
         - callBookedRate
+
+    HookChannelMatrixEntry:
+      type: object
+      properties:
+        hook:
+          type: string
+        channel:
+          type: string
+        count:
+          type: integer
+        booked:
+          type: integer
+        replied:
+          type: integer
+        conversionRate:
+          type: integer
+          description: Percentage of outcomes that resulted in a booking
+        sampleSize:
+          type: integer
+        confidence:
+          type: string
+          enum: [low, medium, high]
+      required:
+        - hook
+        - channel
+        - count
+        - booked
+        - replied
+        - conversionRate
+        - sampleSize
+        - confidence
+
+    TemplatePerformanceRow:
+      type: object
+      properties:
+        templateId:
+          type: integer
+        templateName:
+          type: string
+        imported:
+          type: integer
+        promoted:
+          type: integer
+        contacted:
+          type: integer
+        replied:
+          type: integer
+        booked:
+          type: integer
+        placed:
+          type: integer
+        avgQualScore:
+          type: integer
+        avgPlacementEnergy:
+          type: integer
+        importToBookedRate:
+          type: integer
+          description: Percentage of imported candidates that resulted in a booking
+        contactToBookedRate:
+          type: integer
+        contactToRepliedRate:
+          type: integer
+        bestHook:
+          type: string
+          nullable: true
+        bestChannel:
+          type: string
+          nullable: true
+        bestCombo:
+          type: string
+          nullable: true
+          description: Best hook + channel combination
+        hookChannelMatrix:
+          type: array
+          items:
+            $ref: "#/components/schemas/HookChannelMatrixEntry"
+      required:
+        - templateId
+        - templateName
+        - imported
+        - promoted
+        - contacted
+        - replied
+        - booked
+        - placed
+        - avgQualScore
+        - avgPlacementEnergy
+        - importToBookedRate
+        - contactToBookedRate
+        - contactToRepliedRate
+        - hookChannelMatrix

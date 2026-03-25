@@ -516,15 +516,25 @@ function scoreProfile(user: GitHubUser, repos: GitHubRepo[], bucket: string): {
   };
 }
 
+type TemplateScoreBreakdown = {
+  baseQualification: number;
+  templateDelta: number;
+  finalQualification: number;
+  reasons: string[];
+};
+
 // Apply role template scoring adjustments on top of base scoreProfile results
+// Returns extended scores including templateScoreDelta and templateScoreBreakdown
 function applyTemplateScoreAdjustments(
   scores: ReturnType<typeof scoreProfile>,
   user: GitHubUser,
   repos: GitHubRepo[],
   roleTemplate: typeof roleTemplatesTable.$inferSelect
-): ReturnType<typeof scoreProfile> {
-  let qualificationScore = scores.qualificationScore;
+): ReturnType<typeof scoreProfile> & { templateScoreDelta: number; templateScoreBreakdown: TemplateScoreBreakdown } {
+  const baseQualification = scores.qualificationScore ?? 0;
+  let qualificationScore = baseQualification;
   let priorityScore = scores.priorityScore;
+  const reasons: string[] = [];
 
   const langs = (scores.repoLanguages ?? []).map((l) => l.toLowerCase());
   const bio = (user.bio ?? "").toLowerCase();
@@ -540,8 +550,13 @@ function applyTemplateScoreAdjustments(
   for (const term of mustHaveStack) {
     const t = term.toLowerCase();
     const matched = allSignals.some((s) => s.includes(t));
-    if (matched) mustMatchCount++;
-    else mustMissCount++;
+    if (matched) {
+      mustMatchCount++;
+      reasons.push(`must-have match: ${term}`);
+    } else {
+      mustMissCount++;
+      reasons.push(`must-have missing: ${term}`);
+    }
   }
   qualificationScore = Math.max(0, Math.min(100,
     qualificationScore + mustMatchCount * 10 - mustMissCount * 15
@@ -552,7 +567,10 @@ function applyTemplateScoreAdjustments(
   let niceMatchCount = 0;
   for (const term of niceToHaveStack) {
     const t = term.toLowerCase();
-    if (allSignals.some((s) => s.includes(t))) niceMatchCount++;
+    if (allSignals.some((s) => s.includes(t))) {
+      niceMatchCount++;
+      reasons.push(`nice-to-have match: ${term}`);
+    }
   }
   qualificationScore = Math.max(0, Math.min(100,
     qualificationScore + Math.min(niceMatchCount * 5, 20)
@@ -565,9 +583,23 @@ function applyTemplateScoreAdjustments(
   );
   if (locationMatch) {
     priorityScore = Math.min(100, priorityScore + 8);
+    reasons.push("preferred location match");
   }
 
-  return { ...scores, qualificationScore, priorityScore };
+  const templateDelta = Math.round(qualificationScore - baseQualification);
+
+  return {
+    ...scores,
+    qualificationScore,
+    priorityScore,
+    templateScoreDelta: templateDelta,
+    templateScoreBreakdown: {
+      baseQualification,
+      templateDelta,
+      finalQualification: qualificationScore,
+      reasons,
+    },
+  };
 }
 
 // GitHub API helpers
@@ -840,8 +872,11 @@ router.post("/import", async (req, res) => {
   }
 
   // Apply template-aware scoring adjustments (mustHaveStack boosts, niceToHaveStack boosts, location priority)
+  let templateScoreDeltaValue: number | null = null;
   if (importRoleTemplate) {
-    scores = applyTemplateScoreAdjustments(scores, user, repos, importRoleTemplate);
+    const adjusted = applyTemplateScoreAdjustments(scores, user, repos, importRoleTemplate);
+    templateScoreDeltaValue = adjusted.templateScoreDelta;
+    scores = adjusted;
   }
 
   const outreachPriority = computeOutreachPriority(scores.alphaScore, scores.switchProbability, scores.contactability);
@@ -883,6 +918,7 @@ router.post("/import", async (req, res) => {
     importedFromBucket: bucket ?? null,
     importedFromQuery: sourceQuery ?? null,
     importedWithRoleTemplateId: importRoleTemplateId ?? null,
+    templateScoreDelta: templateScoreDeltaValue,
     hookType: finalHookType,
     bestChannel: finalBestChannel,
     switchReason: scores.switchReason,

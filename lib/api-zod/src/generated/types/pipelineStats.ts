@@ -10,6 +10,7 @@ import type { FailurePattern } from "./failurePattern";
 import type { Outcome } from "./outcome";
 import type { PipelineStatsOutcomeBreakdown } from "./pipelineStatsOutcomeBreakdown";
 import type { QueryScoreboardRow } from "./queryScoreboardRow";
+import type { TemplatePerformanceRow } from "./templatePerformanceRow";
 
 export interface PipelineStats {
   totalCandidates: number;
@@ -25,4 +26,7 @@ export interface PipelineStats {
   recentOutcomes: Outcome[];
   queryScoreboard: BucketScoreboardRow[];
   queryScoreboardByQuery: QueryScoreboardRow[];
+  templatePerformance: TemplatePerformanceRow[];
+  /** Auto-generated learning insights based on real outcome data */
+  autoInsights: string[];
 }

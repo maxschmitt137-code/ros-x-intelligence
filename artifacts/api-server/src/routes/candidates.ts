@@ -59,6 +59,7 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
     importedFromBucket: c.importedFromBucket ?? null,
     importedFromQuery: c.importedFromQuery ?? null,
     importedWithRoleTemplateId: c.importedWithRoleTemplateId ?? null,
+    templateScoreDelta: c.templateScoreDelta ?? null,
     hookType: c.hookType ?? null,
     bestChannel: c.bestChannel ?? null,
     switchReason: c.switchReason ?? null,
@@ -270,6 +271,10 @@ router.post("/:id/outcomes", async (req, res) => {
     return;
   }
 
+  const decisionSource = data.roleTemplateId
+    ? "template_override"
+    : "system_default";
+
   const [outcome] = await db.insert(outcomesTable).values({
     candidateId: id,
     outcomeType: data.outcomeType,
@@ -278,6 +283,8 @@ router.post("/:id/outcomes", async (req, res) => {
     notes: data.notes ?? null,
     querySource: data.querySource ?? null,
     roleTemplateId: data.roleTemplateId ?? null,
+    decisionSource,
+    templateScoreDelta: candidate.templateScoreDelta ?? null,
   }).returning();
 
   if (data.outcomeType === "placed") {
@@ -295,6 +302,8 @@ router.post("/:id/outcomes", async (req, res) => {
     notes: outcome!.notes ?? null,
     querySource: outcome!.querySource ?? null,
     roleTemplateId: outcome!.roleTemplateId ?? null,
+    decisionSource: outcome!.decisionSource ?? null,
+    templateScoreDelta: outcome!.templateScoreDelta ?? null,
     createdAt: outcome!.createdAt.toISOString(),
   });
 });
