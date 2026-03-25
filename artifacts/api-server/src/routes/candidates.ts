@@ -275,11 +275,13 @@ router.post("/:id/outcomes", async (req, res) => {
     channel: data.channel ?? null,
     hookUsed: data.hookUsed ?? null,
     notes: data.notes ?? null,
+    querySource: (data as any).querySource ?? null,
+    roleTemplateId: (data as any).roleTemplateId ?? null,
   }).returning();
 
   if (data.outcomeType === "placed") {
     await db.update(candidatesTable).set({ state: "STABLE", updatedAt: new Date() }).where(eq(candidatesTable.id, id));
-  } else if (data.outcomeType === "interested" || data.outcomeType === "booked") {
+  } else if (data.outcomeType === "interested" || data.outcomeType === "booked" || data.outcomeType === "call_booked" || data.outcomeType === "replied") {
     await db.update(candidatesTable).set({ state: "SWITCHING", updatedAt: new Date() }).where(eq(candidatesTable.id, id));
   }
 
@@ -290,6 +292,8 @@ router.post("/:id/outcomes", async (req, res) => {
     channel: outcome!.channel ?? null,
     hookUsed: outcome!.hookUsed ?? null,
     notes: outcome!.notes ?? null,
+    querySource: outcome!.querySource ?? null,
+    roleTemplateId: outcome!.roleTemplateId ?? null,
     createdAt: outcome!.createdAt.toISOString(),
   });
 });

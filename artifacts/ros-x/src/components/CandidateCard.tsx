@@ -2,6 +2,7 @@ import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTr
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
 import type { Candidate } from "@workspace/api-client-react";
+import { OutreachRecommendation } from "@/components/OutreachRecommendation";
 
 type Props = {
   candidate: Candidate;
@@ -90,12 +91,14 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
             </div>
           )}
 
-          {candidate.bestChannel && (
-            <div className="text-xs text-muted-foreground font-mono">
-              Best channel: <span className="text-white">{candidate.bestChannel}</span>
-              {candidate.hookType && <> · Hook: <span className="text-primary">{candidate.hookType.replace(/_/g, ' ')}</span></>}
-            </div>
-          )}
+          <OutreachRecommendation
+            hookType={candidate.hookType}
+            bestChannel={candidate.bestChannel}
+            candidateType={candidate.candidateType}
+            switchReason={candidate.switchReason}
+            state={candidate.state}
+            compact={false}
+          />
         </div>
 
         <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start gap-4 md:w-48 shrink-0">

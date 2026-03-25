@@ -97,6 +97,7 @@ export default function Feed() {
         <OutcomeModal 
           candidateId={selectedCandidate.id}
           candidateName={selectedCandidate.fullName || selectedCandidate.username}
+          querySource={selectedCandidate.sourceQuery}
           onClose={() => setSelectedCandidate(null)}
         />
       )}

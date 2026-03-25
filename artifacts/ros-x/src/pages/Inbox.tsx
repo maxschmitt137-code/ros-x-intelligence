@@ -245,6 +245,8 @@ function QueryScoreboard({ rows }: { rows: BucketScoreboardRow[] }) {
   const hasData = rows.some((r) => r.totalFound > 0);
   if (!hasData) return null;
 
+  const hasOutcomes = rows.some((r) => (r.contacted ?? 0) > 0);
+
   return (
     <div className="bg-card/40 border border-border/40 rounded-2xl p-4 mb-6">
       <div className="flex items-center gap-2 mb-3">
@@ -257,19 +259,22 @@ function QueryScoreboard({ rows }: { rows: BucketScoreboardRow[] }) {
           <thead>
             <tr className="text-muted-foreground border-b border-border/30">
               <th className="text-left py-2 pr-3 font-mono uppercase text-[10px]">Bucket</th>
-              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Queries</th>
               <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Found</th>
-              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Qualified %</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Qual %</th>
               <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Staged</th>
               <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Promoted %</th>
-              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Rejected %</th>
+              {hasOutcomes && <>
+                <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Contacted %</th>
+                <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Replied %</th>
+                <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Call Booked %</th>
+              </>}
+              <th className="text-right py-2 pl-2 font-mono uppercase text-[10px]">Rejected %</th>
             </tr>
           </thead>
           <tbody>
             {rows.filter((r) => r.totalFound > 0).map((row) => (
               <tr key={row.bucket} className="border-b border-border/20 hover:bg-secondary/20 transition-colors">
                 <td className="py-2 pr-3 text-white font-medium">{row.label}</td>
-                <td className="py-2 px-2 text-right font-mono text-muted-foreground">{row.queriesRun}</td>
                 <td className="py-2 px-2 text-right font-mono text-muted-foreground">{row.totalFound}</td>
                 <td className="py-2 px-2 text-right font-mono">
                   <span className={clsx((row.qualifiedRate ?? 0) > 0 ? "text-success" : "text-muted-foreground")}>
@@ -282,6 +287,23 @@ function QueryScoreboard({ rows }: { rows: BucketScoreboardRow[] }) {
                     {row.promoted}<span className="text-muted-foreground text-[10px] ml-1">({row.promotedRate ?? 0}%)</span>
                   </span>
                 </td>
+                {hasOutcomes && <>
+                  <td className="py-2 px-2 text-right font-mono">
+                    <span className={clsx((row.contactedRate ?? 0) > 0 ? "text-primary" : "text-muted-foreground")}>
+                      {row.contacted ?? 0}<span className="text-muted-foreground text-[10px] ml-1">({row.contactedRate ?? 0}%)</span>
+                    </span>
+                  </td>
+                  <td className="py-2 px-2 text-right font-mono">
+                    <span className={clsx((row.repliedRate ?? 0) > 0 ? "text-success" : "text-muted-foreground")}>
+                      {row.replied ?? 0}<span className="text-muted-foreground text-[10px] ml-1">({row.repliedRate ?? 0}%)</span>
+                    </span>
+                  </td>
+                  <td className="py-2 px-2 text-right font-mono">
+                    <span className={clsx((row.callBookedRate ?? 0) > 0 ? "text-success" : "text-muted-foreground")}>
+                      {row.callBooked ?? 0}<span className="text-muted-foreground text-[10px] ml-1">({row.callBookedRate ?? 0}%)</span>
+                    </span>
+                  </td>
+                </>}
                 <td className="py-2 pl-2 text-right font-mono">
                   <span className={clsx((row.rejectedRate ?? 0) > 0 ? "text-destructive" : "text-muted-foreground")}>
                     {row.rejected}<span className="text-muted-foreground text-[10px] ml-1">({row.rejectedRate ?? 0}%)</span>

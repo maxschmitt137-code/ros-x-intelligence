@@ -219,6 +219,119 @@ paths:
               schema:
                 $ref: "#/components/schemas/PipelineStats"
 
+  /role-templates:
+    get:
+      operationId: listRoleTemplates
+      tags: [roleTemplates]
+      summary: List all role templates
+      responses:
+        "200":
+          description: List of role templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RoleTemplate"
+    post:
+      operationId: createRoleTemplate
+      tags: [roleTemplates]
+      summary: Create a role template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoleTemplateInput"
+      responses:
+        "201":
+          description: Created role template
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleTemplate"
+
+  /role-templates/seed:
+    post:
+      operationId: seedRoleTemplates
+      tags: [roleTemplates]
+      summary: Seed built-in role templates (idempotent)
+      responses:
+        "200":
+          description: Seed result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  seeded:
+                    type: integer
+                  message:
+                    type: string
+                required:
+                  - seeded
+
+  /role-templates/{id}:
+    get:
+      operationId: getRoleTemplate
+      tags: [roleTemplates]
+      summary: Get a role template by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Role template
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleTemplate"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateRoleTemplate
+      tags: [roleTemplates]
+      summary: Update a role template
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoleTemplateInput"
+      responses:
+        "200":
+          description: Updated role template
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleTemplate"
+    delete:
+      operationId: deleteRoleTemplate
+      tags: [roleTemplates]
+      summary: Delete a role template
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
 components:
   schemas:
     HealthStatus:
@@ -487,7 +600,7 @@ components:
       properties:
         outcomeType:
           type: string
-          enum: [interested, booked, placed, no_reply, not_now, wrong_timing, wrong_hook, comp_mismatch, process_too_slow]
+          enum: [interested, booked, placed, no_reply, not_now, wrong_timing, wrong_hook, comp_mismatch, process_too_slow, replied, call_booked, rejected_by_candidate]
         channel:
           type: string
           nullable: true
@@ -497,6 +610,14 @@ components:
         notes:
           type: string
           nullable: true
+        querySource:
+          type: string
+          nullable: true
+          description: The search query that produced this candidate
+        roleTemplateId:
+          type: integer
+          nullable: true
+          description: The role template used during this outreach
       required:
         - outcomeType
 
@@ -509,7 +630,7 @@ components:
           type: integer
         outcomeType:
           type: string
-          enum: [interested, booked, placed, no_reply, not_now, wrong_timing, wrong_hook, comp_mismatch, process_too_slow]
+          enum: [interested, booked, placed, no_reply, not_now, wrong_timing, wrong_hook, comp_mismatch, process_too_slow, replied, call_booked, rejected_by_candidate]
         channel:
           type: string
           nullable: true
@@ -519,6 +640,12 @@ components:
         notes:
           type: string
           nullable: true
+        querySource:
+          type: string
+          nullable: true
+        roleTemplateId:
+          type: integer
+          nullable: true
         createdAt:
           type: string
           format: date-time
@@ -527,6 +654,99 @@ components:
         - candidateId
         - outcomeType
         - createdAt
+
+    RoleTemplate:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        mustHaveStack:
+          type: array
+          items:
+            type: string
+        niceToHaveStack:
+          type: array
+          items:
+            type: string
+        rejectTerms:
+          type: array
+          items:
+            type: string
+        minQualificationScore:
+          type: integer
+          description: Minimum qualification score threshold for this role (0-100)
+        preferredLocations:
+          type: array
+          items:
+            type: string
+        hookRecommendation:
+          type: string
+          nullable: true
+          description: Recommended hook type for this role
+        channelRecommendation:
+          type: string
+          nullable: true
+          description: Recommended outreach channel for this role
+        notes:
+          type: string
+          nullable: true
+        isBuiltIn:
+          type: boolean
+          description: Whether this is a pre-seeded built-in template
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - mustHaveStack
+        - niceToHaveStack
+        - rejectTerms
+        - minQualificationScore
+        - preferredLocations
+        - isBuiltIn
+        - createdAt
+        - updatedAt
+
+    CreateRoleTemplateInput:
+      type: object
+      properties:
+        name:
+          type: string
+        mustHaveStack:
+          type: array
+          items:
+            type: string
+        niceToHaveStack:
+          type: array
+          items:
+            type: string
+        rejectTerms:
+          type: array
+          items:
+            type: string
+        minQualificationScore:
+          type: integer
+        preferredLocations:
+          type: array
+          items:
+            type: string
+        hookRecommendation:
+          type: string
+          nullable: true
+        channelRecommendation:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+      required:
+        - name
 
     PipelineStats:
       type: object
@@ -620,6 +840,24 @@ components:
         rejectedRate:
           type: integer
           description: Percentage of found candidates that were rejected
+        contacted:
+          type: integer
+          description: Candidates from this bucket that have had any outcome logged
+        replied:
+          type: integer
+          description: Candidates with replied/interested outcome
+        callBooked:
+          type: integer
+          description: Candidates with call_booked/booked outcome
+        contactedRate:
+          type: integer
+          description: Percentage of promoted that were contacted
+        repliedRate:
+          type: integer
+          description: Percentage of contacted that replied
+        callBookedRate:
+          type: integer
+          description: Percentage of contacted that booked a call
       required:
         - bucket
         - label
@@ -633,3 +871,9 @@ components:
         - qualifiedRate
         - promotedRate
         - rejectedRate
+        - contacted
+        - replied
+        - callBooked
+        - contactedRate
+        - repliedRate
+        - callBookedRate

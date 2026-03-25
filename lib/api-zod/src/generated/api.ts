@@ -456,10 +456,21 @@ export const LogOutcomeBody = zod.object({
     "wrong_hook",
     "comp_mismatch",
     "process_too_slow",
+    "replied",
+    "call_booked",
+    "rejected_by_candidate",
   ]),
   channel: zod.string().nullish(),
   hookUsed: zod.string().nullish(),
   notes: zod.string().nullish(),
+  querySource: zod
+    .string()
+    .nullish()
+    .describe("The search query that produced this candidate"),
+  roleTemplateId: zod
+    .number()
+    .nullish()
+    .describe("The role template used during this outreach"),
 });
 
 /**
@@ -478,10 +489,15 @@ export const ListOutcomesResponseItem = zod.object({
     "wrong_hook",
     "comp_mismatch",
     "process_too_slow",
+    "replied",
+    "call_booked",
+    "rejected_by_candidate",
   ]),
   channel: zod.string().nullish(),
   hookUsed: zod.string().nullish(),
   notes: zod.string().nullish(),
+  querySource: zod.string().nullish(),
+  roleTemplateId: zod.number().nullish(),
   createdAt: zod.date(),
 });
 export const ListOutcomesResponse = zod.array(ListOutcomesResponseItem);
@@ -519,10 +535,15 @@ export const GetStatsResponse = zod.object({
         "wrong_hook",
         "comp_mismatch",
         "process_too_slow",
+        "replied",
+        "call_booked",
+        "rejected_by_candidate",
       ]),
       channel: zod.string().nullish(),
       hookUsed: zod.string().nullish(),
       notes: zod.string().nullish(),
+      querySource: zod.string().nullish(),
+      roleTemplateId: zod.number().nullish(),
       createdAt: zod.date(),
     }),
   ),
@@ -548,6 +569,166 @@ export const GetStatsResponse = zod.object({
       rejectedRate: zod
         .number()
         .describe("Percentage of found candidates that were rejected"),
+      contacted: zod
+        .number()
+        .describe(
+          "Candidates from this bucket that have had any outcome logged",
+        ),
+      replied: zod
+        .number()
+        .describe("Candidates with replied\/interested outcome"),
+      callBooked: zod
+        .number()
+        .describe("Candidates with call_booked\/booked outcome"),
+      contactedRate: zod
+        .number()
+        .describe("Percentage of promoted that were contacted"),
+      repliedRate: zod
+        .number()
+        .describe("Percentage of contacted that replied"),
+      callBookedRate: zod
+        .number()
+        .describe("Percentage of contacted that booked a call"),
     }),
   ),
+});
+
+/**
+ * @summary List all role templates
+ */
+export const ListRoleTemplatesResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  mustHaveStack: zod.array(zod.string()),
+  niceToHaveStack: zod.array(zod.string()),
+  rejectTerms: zod.array(zod.string()),
+  minQualificationScore: zod
+    .number()
+    .describe("Minimum qualification score threshold for this role (0-100)"),
+  preferredLocations: zod.array(zod.string()),
+  hookRecommendation: zod
+    .string()
+    .nullish()
+    .describe("Recommended hook type for this role"),
+  channelRecommendation: zod
+    .string()
+    .nullish()
+    .describe("Recommended outreach channel for this role"),
+  notes: zod.string().nullish(),
+  isBuiltIn: zod
+    .boolean()
+    .describe("Whether this is a pre-seeded built-in template"),
+  createdAt: zod.date(),
+  updatedAt: zod.date(),
+});
+export const ListRoleTemplatesResponse = zod.array(
+  ListRoleTemplatesResponseItem,
+);
+
+/**
+ * @summary Create a role template
+ */
+export const CreateRoleTemplateBody = zod.object({
+  name: zod.string(),
+  mustHaveStack: zod.array(zod.string()).optional(),
+  niceToHaveStack: zod.array(zod.string()).optional(),
+  rejectTerms: zod.array(zod.string()).optional(),
+  minQualificationScore: zod.number().optional(),
+  preferredLocations: zod.array(zod.string()).optional(),
+  hookRecommendation: zod.string().nullish(),
+  channelRecommendation: zod.string().nullish(),
+  notes: zod.string().nullish(),
+});
+
+/**
+ * @summary Seed built-in role templates (idempotent)
+ */
+export const SeedRoleTemplatesResponse = zod.object({
+  seeded: zod.number(),
+  message: zod.string().optional(),
+});
+
+/**
+ * @summary Get a role template by ID
+ */
+export const GetRoleTemplateParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetRoleTemplateResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  mustHaveStack: zod.array(zod.string()),
+  niceToHaveStack: zod.array(zod.string()),
+  rejectTerms: zod.array(zod.string()),
+  minQualificationScore: zod
+    .number()
+    .describe("Minimum qualification score threshold for this role (0-100)"),
+  preferredLocations: zod.array(zod.string()),
+  hookRecommendation: zod
+    .string()
+    .nullish()
+    .describe("Recommended hook type for this role"),
+  channelRecommendation: zod
+    .string()
+    .nullish()
+    .describe("Recommended outreach channel for this role"),
+  notes: zod.string().nullish(),
+  isBuiltIn: zod
+    .boolean()
+    .describe("Whether this is a pre-seeded built-in template"),
+  createdAt: zod.date(),
+  updatedAt: zod.date(),
+});
+
+/**
+ * @summary Update a role template
+ */
+export const UpdateRoleTemplateParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateRoleTemplateBody = zod.object({
+  name: zod.string(),
+  mustHaveStack: zod.array(zod.string()).optional(),
+  niceToHaveStack: zod.array(zod.string()).optional(),
+  rejectTerms: zod.array(zod.string()).optional(),
+  minQualificationScore: zod.number().optional(),
+  preferredLocations: zod.array(zod.string()).optional(),
+  hookRecommendation: zod.string().nullish(),
+  channelRecommendation: zod.string().nullish(),
+  notes: zod.string().nullish(),
+});
+
+export const UpdateRoleTemplateResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  mustHaveStack: zod.array(zod.string()),
+  niceToHaveStack: zod.array(zod.string()),
+  rejectTerms: zod.array(zod.string()),
+  minQualificationScore: zod
+    .number()
+    .describe("Minimum qualification score threshold for this role (0-100)"),
+  preferredLocations: zod.array(zod.string()),
+  hookRecommendation: zod
+    .string()
+    .nullish()
+    .describe("Recommended hook type for this role"),
+  channelRecommendation: zod
+    .string()
+    .nullish()
+    .describe("Recommended outreach channel for this role"),
+  notes: zod.string().nullish(),
+  isBuiltIn: zod
+    .boolean()
+    .describe("Whether this is a pre-seeded built-in template"),
+  createdAt: zod.date(),
+  updatedAt: zod.date(),
+});
+
+/**
+ * @summary Delete a role template
+ */
+export const DeleteRoleTemplateParams = zod.object({
+  id: zod.coerce.number(),
 });

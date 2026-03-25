@@ -19,4 +19,7 @@ export const LogOutcomeInputOutcomeType = {
   wrong_hook: "wrong_hook",
   comp_mismatch: "comp_mismatch",
   process_too_slow: "process_too_slow",
+  replied: "replied",
+  call_booked: "call_booked",
+  rejected_by_candidate: "rejected_by_candidate",
 } as const;

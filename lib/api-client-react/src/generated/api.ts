@@ -19,12 +19,15 @@ import type {
 import type {
   Candidate,
   CreateCandidateInput,
+  CreateRoleTemplateInput,
   ErrorResponse,
   HealthStatus,
   ListCandidatesParams,
   LogOutcomeInput,
   Outcome,
   PipelineStats,
+  RoleTemplate,
+  SeedRoleTemplates200,
   UpdateCandidateInput,
   UpdateCandidateStatusInput,
 } from "./api.schemas";
@@ -867,3 +870,503 @@ export function useGetStats<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary List all role templates
+ */
+export const getListRoleTemplatesUrl = () => {
+  return `/api/role-templates`;
+};
+
+export const listRoleTemplates = async (
+  options?: RequestInit,
+): Promise<RoleTemplate[]> => {
+  return customFetch<RoleTemplate[]>(getListRoleTemplatesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListRoleTemplatesQueryKey = () => {
+  return [`/api/role-templates`] as const;
+};
+
+export const getListRoleTemplatesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listRoleTemplates>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listRoleTemplates>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListRoleTemplatesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listRoleTemplates>>
+  > = ({ signal }) => listRoleTemplates({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listRoleTemplates>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListRoleTemplatesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listRoleTemplates>>
+>;
+export type ListRoleTemplatesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all role templates
+ */
+
+export function useListRoleTemplates<
+  TData = Awaited<ReturnType<typeof listRoleTemplates>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listRoleTemplates>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListRoleTemplatesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a role template
+ */
+export const getCreateRoleTemplateUrl = () => {
+  return `/api/role-templates`;
+};
+
+export const createRoleTemplate = async (
+  createRoleTemplateInput: CreateRoleTemplateInput,
+  options?: RequestInit,
+): Promise<RoleTemplate> => {
+  return customFetch<RoleTemplate>(getCreateRoleTemplateUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createRoleTemplateInput),
+  });
+};
+
+export const getCreateRoleTemplateMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRoleTemplate>>,
+    TError,
+    { data: BodyType<CreateRoleTemplateInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createRoleTemplate>>,
+  TError,
+  { data: BodyType<CreateRoleTemplateInput> },
+  TContext
+> => {
+  const mutationKey = ["createRoleTemplate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createRoleTemplate>>,
+    { data: BodyType<CreateRoleTemplateInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createRoleTemplate(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateRoleTemplateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createRoleTemplate>>
+>;
+export type CreateRoleTemplateMutationBody = BodyType<CreateRoleTemplateInput>;
+export type CreateRoleTemplateMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create a role template
+ */
+export const useCreateRoleTemplate = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRoleTemplate>>,
+    TError,
+    { data: BodyType<CreateRoleTemplateInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createRoleTemplate>>,
+  TError,
+  { data: BodyType<CreateRoleTemplateInput> },
+  TContext
+> => {
+  return useMutation(getCreateRoleTemplateMutationOptions(options));
+};
+
+/**
+ * @summary Seed built-in role templates (idempotent)
+ */
+export const getSeedRoleTemplatesUrl = () => {
+  return `/api/role-templates/seed`;
+};
+
+export const seedRoleTemplates = async (
+  options?: RequestInit,
+): Promise<SeedRoleTemplates200> => {
+  return customFetch<SeedRoleTemplates200>(getSeedRoleTemplatesUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getSeedRoleTemplatesMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof seedRoleTemplates>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof seedRoleTemplates>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["seedRoleTemplates"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof seedRoleTemplates>>,
+    void
+  > = () => {
+    return seedRoleTemplates(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SeedRoleTemplatesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof seedRoleTemplates>>
+>;
+
+export type SeedRoleTemplatesMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Seed built-in role templates (idempotent)
+ */
+export const useSeedRoleTemplates = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof seedRoleTemplates>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof seedRoleTemplates>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getSeedRoleTemplatesMutationOptions(options));
+};
+
+/**
+ * @summary Get a role template by ID
+ */
+export const getGetRoleTemplateUrl = (id: number) => {
+  return `/api/role-templates/${id}`;
+};
+
+export const getRoleTemplate = async (
+  id: number,
+  options?: RequestInit,
+): Promise<RoleTemplate> => {
+  return customFetch<RoleTemplate>(getGetRoleTemplateUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetRoleTemplateQueryKey = (id: number) => {
+  return [`/api/role-templates/${id}`] as const;
+};
+
+export const getGetRoleTemplateQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRoleTemplate>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRoleTemplate>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetRoleTemplateQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getRoleTemplate>>> = ({
+    signal,
+  }) => getRoleTemplate(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRoleTemplate>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetRoleTemplateQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRoleTemplate>>
+>;
+export type GetRoleTemplateQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get a role template by ID
+ */
+
+export function useGetRoleTemplate<
+  TData = Awaited<ReturnType<typeof getRoleTemplate>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRoleTemplate>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRoleTemplateQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update a role template
+ */
+export const getUpdateRoleTemplateUrl = (id: number) => {
+  return `/api/role-templates/${id}`;
+};
+
+export const updateRoleTemplate = async (
+  id: number,
+  createRoleTemplateInput: CreateRoleTemplateInput,
+  options?: RequestInit,
+): Promise<RoleTemplate> => {
+  return customFetch<RoleTemplate>(getUpdateRoleTemplateUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createRoleTemplateInput),
+  });
+};
+
+export const getUpdateRoleTemplateMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateRoleTemplate>>,
+    TError,
+    { id: number; data: BodyType<CreateRoleTemplateInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateRoleTemplate>>,
+  TError,
+  { id: number; data: BodyType<CreateRoleTemplateInput> },
+  TContext
+> => {
+  const mutationKey = ["updateRoleTemplate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateRoleTemplate>>,
+    { id: number; data: BodyType<CreateRoleTemplateInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateRoleTemplate(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateRoleTemplateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateRoleTemplate>>
+>;
+export type UpdateRoleTemplateMutationBody = BodyType<CreateRoleTemplateInput>;
+export type UpdateRoleTemplateMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update a role template
+ */
+export const useUpdateRoleTemplate = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateRoleTemplate>>,
+    TError,
+    { id: number; data: BodyType<CreateRoleTemplateInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateRoleTemplate>>,
+  TError,
+  { id: number; data: BodyType<CreateRoleTemplateInput> },
+  TContext
+> => {
+  return useMutation(getUpdateRoleTemplateMutationOptions(options));
+};
+
+/**
+ * @summary Delete a role template
+ */
+export const getDeleteRoleTemplateUrl = (id: number) => {
+  return `/api/role-templates/${id}`;
+};
+
+export const deleteRoleTemplate = async (
+  id: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteRoleTemplateUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteRoleTemplateMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteRoleTemplate>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteRoleTemplate>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteRoleTemplate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteRoleTemplate>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteRoleTemplate(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteRoleTemplateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteRoleTemplate>>
+>;
+
+export type DeleteRoleTemplateMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Delete a role template
+ */
+export const useDeleteRoleTemplate = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteRoleTemplate>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteRoleTemplate>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteRoleTemplateMutationOptions(options));
+};

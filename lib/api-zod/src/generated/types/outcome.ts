@@ -14,5 +14,7 @@ export interface Outcome {
   channel?: string | null;
   hookUsed?: string | null;
   notes?: string | null;
+  querySource?: string | null;
+  roleTemplateId?: number | null;
   createdAt: Date;
 }

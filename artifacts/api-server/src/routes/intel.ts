@@ -73,6 +73,18 @@ router.get("/stats", async (_req, res) => {
     ...Object.keys(BUCKET_LABELS),
   ]);
 
+  // Build map of candidateId → outcomes for conversion funnel
+  const outcomeByCandidateId = new Map<number, string[]>();
+  for (const o of outcomes) {
+    const existing = outcomeByCandidateId.get(o.candidateId) ?? [];
+    existing.push(o.outcomeType);
+    outcomeByCandidateId.set(o.candidateId, existing);
+  }
+
+  const REPLIED_TYPES = new Set(["replied", "interested"]);
+  const CALL_BOOKED_TYPES = new Set(["call_booked", "booked"]);
+  const CONTACTED_TYPES = new Set(["replied", "interested", "call_booked", "booked", "placed", "not_now", "wrong_timing", "wrong_hook", "comp_mismatch", "process_too_slow", "rejected_by_candidate", "no_reply"]);
+
   const queryScoreboard = Array.from(bucketSet).map((bucket) => {
     const bucketCandidates = importedCandidates.filter((c) => c.importedFromBucket === bucket);
     const totalFound = bucketCandidates.length;
@@ -83,9 +95,28 @@ router.get("/stats", async (_req, res) => {
     const stagedInBucket = bucketCandidates.filter((c) => c.feedStatus === "staged").length;
     const queriesRun = BUCKET_QUERY_COUNTS[bucket] ?? 0;
 
+    // Conversion funnel: contacted → replied → call_booked
+    const contacted = bucketCandidates.filter((c) => {
+      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
+      return cOutcomes.some((o) => CONTACTED_TYPES.has(o));
+    }).length;
+
+    const replied = bucketCandidates.filter((c) => {
+      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
+      return cOutcomes.some((o) => REPLIED_TYPES.has(o));
+    }).length;
+
+    const callBooked = bucketCandidates.filter((c) => {
+      const cOutcomes = outcomeByCandidateId.get(c.id) ?? [];
+      return cOutcomes.some((o) => CALL_BOOKED_TYPES.has(o));
+    }).length;
+
     const qualifiedRate = totalFound > 0 ? Math.round((qualified / totalFound) * 100) : 0;
     const promotedRate = totalFound > 0 ? Math.round((promoted / totalFound) * 100) : 0;
     const rejectedRate = totalFound > 0 ? Math.round((rejectedCount / totalFound) * 100) : 0;
+    const contactedRate = promoted > 0 ? Math.round((contacted / promoted) * 100) : 0;
+    const repliedRate = contacted > 0 ? Math.round((replied / contacted) * 100) : 0;
+    const callBookedRate = contacted > 0 ? Math.round((callBooked / contacted) * 100) : 0;
 
     return {
       bucket,
@@ -100,6 +131,12 @@ router.get("/stats", async (_req, res) => {
       qualifiedRate,
       promotedRate,
       rejectedRate,
+      contacted,
+      replied,
+      callBooked,
+      contactedRate,
+      repliedRate,
+      callBookedRate,
     };
   }).filter((row) => row.totalFound > 0 || Object.keys(BUCKET_LABELS).includes(row.bucket));
 

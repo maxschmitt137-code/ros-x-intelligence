@@ -29,6 +29,9 @@ export const outcomeTypeEnum = pgEnum("outcome_type", [
   "wrong_hook",
   "comp_mismatch",
   "process_too_slow",
+  "replied",
+  "call_booked",
+  "rejected_by_candidate",
 ]);
 
 export const confidenceLevelEnum = pgEnum("confidence_level", [
@@ -90,6 +93,22 @@ export const candidatesTable = pgTable("candidates", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const roleTemplatesTable = pgTable("role_templates", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  mustHaveStack: text("must_have_stack").array().notNull().default([]),
+  niceToHaveStack: text("nice_to_have_stack").array().notNull().default([]),
+  rejectTerms: text("reject_terms").array().notNull().default([]),
+  minQualificationScore: integer("min_qualification_score").notNull().default(50),
+  preferredLocations: text("preferred_locations").array().notNull().default([]),
+  hookRecommendation: text("hook_recommendation"),
+  channelRecommendation: text("channel_recommendation"),
+  notes: text("notes"),
+  isBuiltIn: integer("is_built_in").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const outcomesTable = pgTable("outcomes", {
   id: serial("id").primaryKey(),
   candidateId: integer("candidate_id").notNull().references(() => candidatesTable.id, { onDelete: "cascade" }),
@@ -97,6 +116,8 @@ export const outcomesTable = pgTable("outcomes", {
   channel: text("channel"),
   hookUsed: text("hook_used"),
   notes: text("notes"),
+  querySource: text("query_source"),
+  roleTemplateId: integer("role_template_id").references(() => roleTemplatesTable.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -113,7 +134,16 @@ export const insertOutcomeSchema = createInsertSchema(outcomesTable).omit({
   createdAt: true,
 });
 
+export const insertRoleTemplateSchema = createInsertSchema(roleTemplatesTable).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  isBuiltIn: true,
+});
+
 export type Candidate = typeof candidatesTable.$inferSelect;
 export type InsertCandidate = z.infer<typeof insertCandidateSchema>;
 export type Outcome = typeof outcomesTable.$inferSelect;
 export type InsertOutcome = z.infer<typeof insertOutcomeSchema>;
+export type RoleTemplate = typeof roleTemplatesTable.$inferSelect;
+export type InsertRoleTemplate = z.infer<typeof insertRoleTemplateSchema>;

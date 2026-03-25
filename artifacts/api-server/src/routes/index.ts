@@ -5,6 +5,7 @@ import intelRouter from "./intel";
 import outcomesRouter from "./outcomes";
 import githubSearchRouter from "./github-search";
 import outreachRouter from "./outreach";
+import roleTemplatesRouter from "./role-templates";
 
 const router: IRouter = Router();
 
@@ -14,5 +15,6 @@ router.use("/intel", intelRouter);
 router.use("/outcomes", outcomesRouter);
 router.use("/github-search", githubSearchRouter);
 router.use("/outreach", outreachRouter);
+router.use("/role-templates", roleTemplatesRouter);
 
 export default router;

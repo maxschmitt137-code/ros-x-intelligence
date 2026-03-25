@@ -12,4 +12,8 @@ export interface LogOutcomeInput {
   channel?: string | null;
   hookUsed?: string | null;
   notes?: string | null;
+  /** The search query that produced this candidate */
+  querySource?: string | null;
+  /** The role template used during this outreach */
+  roleTemplateId?: number | null;
 }

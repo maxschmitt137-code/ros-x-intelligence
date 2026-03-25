@@ -212,6 +212,9 @@ export const LogOutcomeInputOutcomeType = {
   wrong_hook: "wrong_hook",
   comp_mismatch: "comp_mismatch",
   process_too_slow: "process_too_slow",
+  replied: "replied",
+  call_booked: "call_booked",
+  rejected_by_candidate: "rejected_by_candidate",
 } as const;
 
 export interface LogOutcomeInput {
@@ -219,6 +222,10 @@ export interface LogOutcomeInput {
   channel?: string | null;
   hookUsed?: string | null;
   notes?: string | null;
+  /** The search query that produced this candidate */
+  querySource?: string | null;
+  /** The role template used during this outreach */
+  roleTemplateId?: number | null;
 }
 
 export type OutcomeOutcomeType =
@@ -234,6 +241,9 @@ export const OutcomeOutcomeType = {
   wrong_hook: "wrong_hook",
   comp_mismatch: "comp_mismatch",
   process_too_slow: "process_too_slow",
+  replied: "replied",
+  call_booked: "call_booked",
+  rejected_by_candidate: "rejected_by_candidate",
 } as const;
 
 export interface Outcome {
@@ -243,7 +253,41 @@ export interface Outcome {
   channel?: string | null;
   hookUsed?: string | null;
   notes?: string | null;
+  querySource?: string | null;
+  roleTemplateId?: number | null;
   createdAt: string;
+}
+
+export interface RoleTemplate {
+  id: number;
+  name: string;
+  mustHaveStack: string[];
+  niceToHaveStack: string[];
+  rejectTerms: string[];
+  /** Minimum qualification score threshold for this role (0-100) */
+  minQualificationScore: number;
+  preferredLocations: string[];
+  /** Recommended hook type for this role */
+  hookRecommendation?: string | null;
+  /** Recommended outreach channel for this role */
+  channelRecommendation?: string | null;
+  notes?: string | null;
+  /** Whether this is a pre-seeded built-in template */
+  isBuiltIn: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateRoleTemplateInput {
+  name: string;
+  mustHaveStack?: string[];
+  niceToHaveStack?: string[];
+  rejectTerms?: string[];
+  minQualificationScore?: number;
+  preferredLocations?: string[];
+  hookRecommendation?: string | null;
+  channelRecommendation?: string | null;
+  notes?: string | null;
 }
 
 export type PipelineStatsOutcomeBreakdown = { [key: string]: number };
@@ -271,6 +315,18 @@ export interface BucketScoreboardRow {
   promotedRate: number;
   /** Percentage of found candidates that were rejected */
   rejectedRate: number;
+  /** Candidates from this bucket that have had any outcome logged */
+  contacted: number;
+  /** Candidates with replied/interested outcome */
+  replied: number;
+  /** Candidates with call_booked/booked outcome */
+  callBooked: number;
+  /** Percentage of promoted that were contacted */
+  contactedRate: number;
+  /** Percentage of contacted that replied */
+  repliedRate: number;
+  /** Percentage of contacted that booked a call */
+  callBookedRate: number;
 }
 
 export interface PipelineStats {
@@ -318,3 +374,8 @@ export const ListCandidatesState = {
   SWITCHING: "SWITCHING",
   URGENT: "URGENT",
 } as const;
+
+export type SeedRoleTemplates200 = {
+  seeded: number;
+  message?: string;
+};

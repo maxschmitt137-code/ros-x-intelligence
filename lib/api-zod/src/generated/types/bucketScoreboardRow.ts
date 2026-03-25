@@ -23,4 +23,16 @@ export interface BucketScoreboardRow {
   promotedRate: number;
   /** Percentage of found candidates that were rejected */
   rejectedRate: number;
+  /** Candidates from this bucket that have had any outcome logged */
+  contacted: number;
+  /** Candidates with replied/interested outcome */
+  replied: number;
+  /** Candidates with call_booked/booked outcome */
+  callBooked: number;
+  /** Percentage of promoted that were contacted */
+  contactedRate: number;
+  /** Percentage of contacted that replied */
+  repliedRate: number;
+  /** Percentage of contacted that booked a call */
+  callBookedRate: number;
 }

@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Activity, LayoutDashboard, Target, BarChart3, Menu, Inbox } from "lucide-react";
+import { Activity, LayoutDashboard, Target, BarChart3, Menu, Inbox, Briefcase } from "lucide-react";
 import { useState } from "react";
 import { clsx } from "clsx";
 import { useGetStats } from "@workspace/api-client-react";
@@ -14,6 +14,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { path: "/", label: "Feed", icon: Activity },
     { path: "/pipeline", label: "Pipeline", icon: LayoutDashboard },
     { path: "/scout", label: "Scout", icon: Target },
+    { path: "/roles", label: "Roles", icon: Briefcase },
     { path: "/inbox", label: "Inbox", icon: Inbox, badge: stagedCount > 0 ? stagedCount : undefined },
     { path: "/intel", label: "Intel", icon: BarChart3 },
   ];

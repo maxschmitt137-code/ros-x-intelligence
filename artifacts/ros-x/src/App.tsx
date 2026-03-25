@@ -10,6 +10,7 @@ import Pipeline from "@/pages/Pipeline";
 import Scout from "@/pages/Scout";
 import Intel from "@/pages/Intel";
 import Inbox from "@/pages/Inbox";
+import Roles from "@/pages/Roles";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,6 +29,7 @@ function Router() {
       <Route path="/inbox" component={Inbox} />
       <Route path="/scout" component={Scout} />
       <Route path="/intel" component={Intel} />
+      <Route path="/roles" component={Roles} />
       <Route component={NotFound} />
     </Switch>
   );
