@@ -12,6 +12,8 @@ export interface ScoringInput {
     channel?: string;
   };
   companyTruth?: CompanyTruth | null;
+  hurstScore?: number | null;
+  engagementTrending?: boolean;
 }
 
 export interface OpportunityScores {
@@ -64,7 +66,7 @@ function stackOverlap(candidateStack: string[], jobStack: string[]): number {
 }
 
 export function computeOpportunityScores(input: ScoringInput): OpportunityScores {
-  const { candidate, job, companyTruth } = input;
+  const { candidate, job, companyTruth, hurstScore, engagementTrending } = input;
 
   const qualScore = clamp((candidate.qualificationScore ?? 50) / 100);
   const activationScore = clamp(candidate.activationScore ?? 0.5);
@@ -102,11 +104,19 @@ export function computeOpportunityScores(input: ScoringInput): OpportunityScores
     (candidate.candidateType === "Freelance Contractor" ? 0.05 : 0)
   );
 
+  // Hurst Momentum modifier: H > 0.6 with positive trend = boost, H > 0.6 with negative trend = penalty
+  // Backwards-compatible: no effect when hurstScore is null
+  let hurstMomentumMod = 0;
+  if (hurstScore != null && hurstScore > 0.6) {
+    hurstMomentumMod = engagementTrending ? 0.05 : -0.05;
+  }
+
   const closeProbabilityScore = clamp(
     matchFitScore * 0.4 +
     timingReadinessScore * 0.35 +
     reachabilityScore * 0.15 +
-    companyQualityScore * 0.10
+    companyQualityScore * 0.10 +
+    hurstMomentumMod
   );
 
   const opportunityScore = clamp(

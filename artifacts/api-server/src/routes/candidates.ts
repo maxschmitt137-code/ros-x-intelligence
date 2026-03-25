@@ -38,6 +38,15 @@ import {
   WEIGHT_CONFIG_VERSION,
   type CompanySignals,
 } from "../lib/placement-energy-v2.js";
+import {
+  hurstExponent,
+  permutationEntropy,
+  recruitingRegime,
+  hurstLabel,
+  complexityLabel,
+  generateInterpretation,
+} from "../lib/signal-intelligence.js";
+import { buildCandidateTimeSeries, totalDataPoints, computeVolatility } from "../lib/candidate-time-series.js";
 
 const VALID_FEED_STATUSES = ["staged", "active", "parked", "rejected"] as const;
 type FeedStatusValue = typeof VALID_FEED_STATUSES[number];
@@ -816,6 +825,107 @@ router.post("/:id/refresh-ghosting-risk", async (req, res) => {
   res.json({
     ghostingRiskScore: candidate.ghostingRiskScore ?? null,
     ghostingRiskCalculatedAt: candidate.ghostingRiskCalculatedAt ? candidate.ghostingRiskCalculatedAt.toISOString() : null,
+  });
+});
+
+router.get("/:id/signal-intelligence", async (req, res) => {
+  const id = parseInt(req.params.id ?? "");
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid ID" });
+    return;
+  }
+
+  const [candidate] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, id));
+  if (!candidate) {
+    res.status(404).json({ error: "Candidate not found" });
+    return;
+  }
+
+  const outcomes = await db.select().from(outcomesTable).where(eq(outcomesTable.candidateId, id)).orderBy(desc(outcomesTable.createdAt));
+  const events = await db.select().from(candidateEventsTable).where(eq(candidateEventsTable.candidateId, id)).orderBy(desc(candidateEventsTable.createdAt));
+
+  const history: CandidateActivityHistory = {
+    candidate: {
+      createdAt: candidate.createdAt,
+      state: candidate.state,
+      switchReason: candidate.switchReason,
+      notes: candidate.notes,
+    },
+    outcomes: outcomes.map((o) => ({
+      outcomeType: o.outcomeType,
+      notes: o.notes,
+      createdAt: o.createdAt,
+    })),
+    events: events.map((e) => ({
+      eventType: e.eventType,
+      metadata: e.metadata as Record<string, unknown> | null,
+      createdAt: e.createdAt,
+      fromStatus: e.fromStatus,
+      toStatus: e.toStatus,
+    })),
+    messages: [],
+  };
+
+  const timeSeries = buildCandidateTimeSeries(history);
+  const dataPointCount = totalDataPoints(timeSeries);
+
+  if (dataPointCount < 5) {
+    res.json({
+      hurstScore: null,
+      hurstLabel: "Insufficient data",
+      permutationEntropy: null,
+      complexityLabel: "Insufficient data",
+      regime: null,
+      predatorPreset: null,
+      interpretation: "Not enough engagement history to model this candidate's behavior pattern yet.",
+      dataPointCount,
+      sufficientData: false,
+    });
+    return;
+  }
+
+  // Prefer the series with the most points for Hurst analysis
+  const primarySeries = [
+    timeSeries.responseTimeSeries,
+    timeSeries.messageLengthSeries,
+    timeSeries.eventVelocitySeries,
+  ].sort((a, b) => b.length - a.length)[0] ?? timeSeries.messageLengthSeries;
+
+  const H = hurstExponent(primarySeries);
+  const PE = permutationEntropy(timeSeries.messageLengthSeries);
+
+  const volatility = computeVolatility(timeSeries.responseTimeSeries.length >= 2 ? timeSeries.responseTimeSeries : primarySeries);
+
+  // trendShare: fraction of series steps that are increasing (positive momentum)
+  let trendShare = 0.5;
+  if (primarySeries.length >= 3) {
+    const increasing = primarySeries.slice(1).filter((v, i) => v > (primarySeries[i] ?? 0)).length;
+    trendShare = increasing / (primarySeries.length - 1);
+  }
+
+  const regime = recruitingRegime(H, volatility, trendShare);
+  const hLabel = hurstLabel(H);
+  const cLabel = complexityLabel(PE);
+  const interpretation = generateInterpretation(H, PE, regime);
+
+  res.json({
+    hurstScore: H,
+    hurstLabel: hLabel,
+    permutationEntropy: PE,
+    complexityLabel: cLabel,
+    regime: regime.label,
+    predatorPreset: regime.predatorPreset,
+    regimeDescription: regime.description,
+    interpretation,
+    dataPointCount,
+    sufficientData: true,
+    volatility,
+    trendShare: Math.round(trendShare * 100) / 100,
+    seriesLengths: {
+      responseTimeSeries: timeSeries.responseTimeSeries.length,
+      messageLengthSeries: timeSeries.messageLengthSeries.length,
+      eventVelocitySeries: timeSeries.eventVelocitySeries.length,
+    },
   });
 });
 

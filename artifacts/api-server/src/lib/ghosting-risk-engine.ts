@@ -13,7 +13,8 @@ export type GhostingSignalType =
   | "process_length_breach"
   | "competitor_heat"
   | "no_urgency_signal"
-  | "silence_after_positive";
+  | "silence_after_positive"
+  | "behavior_complexity";
 
 export interface DetectedSignal {
   signalType: GhostingSignalType;
@@ -38,6 +39,7 @@ const SIGNAL_WEIGHTS: Record<GhostingSignalType, number> = {
   competitor_heat:        10,
   no_urgency_signal:       8,
   silence_after_positive: 22,
+  behavior_complexity:    15,
 };
 
 function clamp(value: number, min = 0, max = 1): number {
@@ -310,7 +312,27 @@ function detectSilenceAfterPositive(history: CandidateActivityHistory): Detected
   };
 }
 
-export function detectGhostingSignals(history: CandidateActivityHistory): DetectedSignal[] {
+/**
+ * Behavior Complexity (Permutation Entropy–based).
+ * PE > 0.75 from message-length series = elevated ghosting risk from unpredictable behavior.
+ * Backwards-compatible: returns null if insufficient data.
+ */
+function detectBehaviorComplexity(history: CandidateActivityHistory, permutationEntropyScore?: number | null): DetectedSignal | null {
+  if (permutationEntropyScore == null) return null;
+  if (permutationEntropyScore < 0.75) return null;
+
+  return {
+    signalType: "behavior_complexity",
+    signalValue: clamp((permutationEntropyScore - 0.75) / 0.25),
+    context: {
+      permutationEntropy: Math.round(permutationEntropyScore * 100) / 100,
+      threshold: 0.75,
+      interpretation: "High behavioral complexity indicates chaotic engagement — elevated ghosting probability",
+    },
+  };
+}
+
+export function detectGhostingSignals(history: CandidateActivityHistory, permutationEntropyScore?: number | null): DetectedSignal[] {
   const detectors = [
     detectResponseDelayDrift,
     detectStageSlow,
@@ -328,6 +350,9 @@ export function detectGhostingSignals(history: CandidateActivityHistory): Detect
     const result = detector(history);
     if (result != null) signals.push(result);
   }
+
+  const complexitySignal = detectBehaviorComplexity(history, permutationEntropyScore);
+  if (complexitySignal != null) signals.push(complexitySignal);
 
   return signals;
 }
@@ -375,12 +400,14 @@ export function getInterventionRecommendation(signalType: GhostingSignalType): s
     competitor_heat: "Accelerate the process — check if a competing offer is on the table",
     no_urgency_signal: "Try a direct question about their decision timeline in next touch",
     silence_after_positive: "Send a value-add message (not a follow-up ping), reference the conversation and offer something new",
+    behavior_complexity: "Increase touch frequency with shorter, higher-value messages — chaotic patterns need more anchoring",
   };
   return recommendations[signalType] ?? "Review engagement and consider a new angle";
 }
 
 export function getSignalLabel(signalType: GhostingSignalType): string {
   const labels: Record<GhostingSignalType, string> = {
+    behavior_complexity: "High Behavioral Complexity",
     response_delay_drift: "Reply Speed Dropping",
     stage_slowdown: "Pipeline Stage Stalling",
     repeated_reschedules: "Repeated Reschedules",
@@ -397,6 +424,8 @@ export function getSignalLabel(signalType: GhostingSignalType): string {
 export function getSignalDescription(signal: DetectedSignal): string {
   const ctx = signal.context;
   switch (signal.signalType) {
+    case "behavior_complexity":
+      return `Permutation entropy of ${Math.round((ctx["permutationEntropy"] as number ?? 0) * 100)}% — well above the 75% complexity threshold. Pattern is erratic and statistically harder to model.`;
     case "response_delay_drift":
       return `Reply speed has slowed ${ctx["delayMultiplier"] ?? ""}× since first contact (last reply took ${ctx["lastDelayHours"] ?? "?"}h)`;
     case "stage_slowdown":

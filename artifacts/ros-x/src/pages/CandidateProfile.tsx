@@ -33,6 +33,8 @@ import {
   MessageSquare,
   Heart,
   Award,
+  Waves,
+  FlaskConical,
 } from "lucide-react";
 
 type TabId = "overview" | "timeline" | "opportunities" | "outreach";
@@ -163,6 +165,184 @@ function GhostingRiskPanel({ candidateId, score }: { candidateId: number; score?
 
       {signals.length === 0 && riskScore >= 40 && (
         <p className="text-xs text-muted-foreground">Risk score elevated based on process age and activity patterns.</p>
+      )}
+    </div>
+  );
+}
+
+type SignalIntelligenceData = {
+  hurstScore: number | null;
+  hurstLabel: string;
+  permutationEntropy: number | null;
+  complexityLabel: string;
+  regime: "CHILL" | "BAL" | "GROW" | "AGGR" | null;
+  predatorPreset: "turtle" | "shark" | "wolf" | "kraken" | null;
+  regimeDescription: string | null;
+  interpretation: string;
+  dataPointCount: number;
+  sufficientData: boolean;
+};
+
+const PREDATOR_ICONS: Record<string, string> = {
+  turtle: "🐢",
+  shark: "🦈",
+  wolf: "🐺",
+  kraken: "🦑",
+};
+
+const REGIME_STYLES: Record<string, { badge: string; description: string }> = {
+  CHILL: { badge: "bg-slate-700 text-slate-300 border-slate-600", description: "Conserve energy" },
+  BAL:   { badge: "bg-blue-500/20 text-blue-300 border-blue-500/40", description: "Steady cadence" },
+  GROW:  { badge: "bg-warning/20 text-warning border-warning/40", description: "Accelerate" },
+  AGGR:  { badge: "bg-destructive/20 text-destructive border-destructive/40", description: "Go aggressive" },
+};
+
+function HurstGauge({ value }: { value: number }) {
+  const pct = Math.round(value * 100);
+  let zoneLabel: string;
+  let zoneColor: string;
+
+  if (value < 0.4) {
+    zoneLabel = "Anti-persistent";
+    zoneColor = "text-blue-400";
+  } else if (value > 0.6) {
+    zoneLabel = "Persistent";
+    zoneColor = "text-success";
+  } else {
+    zoneLabel = "Random walk";
+    zoneColor = "text-warning";
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground">Hurst Exponent (H)</span>
+        <span className={clsx("font-mono font-bold", zoneColor)}>{pct}% · {zoneLabel}</span>
+      </div>
+      <div className="relative h-3 bg-secondary/50 rounded-full overflow-hidden">
+        <div className="absolute inset-0 flex">
+          <div className="h-full bg-blue-500/20 flex-[0.4]" />
+          <div className="h-full bg-warning/20 flex-[0.2]" />
+          <div className="h-full bg-success/20 flex-[0.4]" />
+        </div>
+        <div
+          className="absolute top-0 h-full w-1 bg-white rounded-full transition-all"
+          style={{ left: `${pct}%`, transform: "translateX(-50%)" }}
+        />
+      </div>
+      <div className="flex justify-between text-[9px] text-muted-foreground/60 font-mono">
+        <span>Anti-pers.</span>
+        <span>Random</span>
+        <span>Persistent</span>
+      </div>
+    </div>
+  );
+}
+
+function SignalIntelligencePanel({ candidateId }: { candidateId: number }) {
+  const { data, isLoading } = useQuery<SignalIntelligenceData>({
+    queryKey: [`/api/candidates/${candidateId}/signal-intelligence`],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/candidates/${candidateId}/signal-intelligence`, { signal });
+      if (!res.ok) throw new Error("Failed to fetch signal intelligence");
+      return res.json();
+    },
+    enabled: !isNaN(candidateId),
+  });
+
+  if (isLoading) {
+    return (
+      <div className="glass-panel rounded-2xl p-6 border border-border/30 animate-pulse">
+        <div className="h-4 bg-secondary/50 rounded w-40 mb-4" />
+        <div className="space-y-3">
+          <div className="h-3 bg-secondary/50 rounded w-full" />
+          <div className="h-3 bg-secondary/50 rounded w-3/4" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) return null;
+
+  const regimeStyle = data.regime ? (REGIME_STYLES[data.regime] ?? REGIME_STYLES["BAL"]) : null;
+  const predatorIcon = data.predatorPreset ? PREDATOR_ICONS[data.predatorPreset] : null;
+  const pePercent = data.permutationEntropy != null ? Math.round(data.permutationEntropy * 100) : null;
+  const peColor = pePercent == null ? "bg-muted-foreground/30" :
+    pePercent >= 75 ? "bg-destructive" :
+    pePercent >= 50 ? "bg-warning" :
+    "bg-success";
+
+  return (
+    <div className="glass-panel rounded-2xl p-6 space-y-5 border border-purple-500/20 bg-purple-500/5">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Waves className="w-5 h-5 text-purple-400" />
+          <h2 className="text-sm font-mono uppercase tracking-wider text-white">Signal Intelligence</h2>
+        </div>
+        {data.regime && regimeStyle && (
+          <div className="flex items-center gap-2">
+            {predatorIcon && (
+              <span className="text-base" title={`Predator Preset: ${data.predatorPreset}`}>
+                {predatorIcon}
+              </span>
+            )}
+            <span className={clsx("px-2 py-0.5 rounded text-[10px] font-bold border tracking-widest", regimeStyle.badge)}>
+              {data.regime}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {!data.sufficientData ? (
+        <div className="flex items-center gap-3 py-3">
+          <FlaskConical className="w-8 h-8 text-muted-foreground/40 shrink-0" />
+          <div>
+            <p className="text-sm text-muted-foreground">{data.interpretation}</p>
+            <p className="text-[10px] text-muted-foreground/50 mt-1 font-mono">
+              {data.dataPointCount} / 5 data points collected
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {data.hurstScore != null && <HurstGauge value={data.hurstScore} />}
+
+          {pePercent != null && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Permutation Entropy (PE)</span>
+                <span className={clsx(
+                  "font-mono font-bold",
+                  pePercent >= 75 ? "text-destructive" : pePercent >= 50 ? "text-warning" : "text-success"
+                )}>
+                  {pePercent}% · {data.complexityLabel}
+                </span>
+              </div>
+              <div className="h-2 bg-secondary/50 rounded-full overflow-hidden">
+                <div
+                  className={clsx("h-full rounded-full transition-all", peColor)}
+                  style={{ width: `${pePercent}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[9px] text-muted-foreground/60 font-mono">
+                <span>Predictable</span>
+                <span>Complex</span>
+                <span>Chaotic</span>
+              </div>
+            </div>
+          )}
+
+          {data.regimeDescription && (
+            <div className="flex items-center gap-2 p-2.5 rounded-xl bg-secondary/20 border border-border/30">
+              <span className="text-base shrink-0">{predatorIcon}</span>
+              <p className="text-xs text-slate-300">{data.regimeDescription}</p>
+            </div>
+          )}
+
+          <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20">
+            <p className="text-sm text-white font-medium leading-relaxed">{data.interpretation}</p>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -745,6 +925,8 @@ export default function CandidateProfile() {
             ) : null}
 
             <GhostingRiskPanel candidateId={candidateId} score={candidate.ghostingRiskScore} />
+
+            <SignalIntelligencePanel candidateId={candidateId} />
 
             {candidate.switchReason && candidate.switchReason !== "No explicit signal" && (
               <div className="glass-panel rounded-2xl p-6">

@@ -2,10 +2,10 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import {
   knowledgeSourcesTable,
-  knowledgeEntriesTable,
   knowledgePatternsTable,
   knowledgeFeedbackTable,
 } from "@workspace/db/schema";
+import { knowledgeEntriesTable } from "../../../../lib/db/src/schema/knowledge.js";
 import { eq, desc, and, lt, gte, or, isNull, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
 
