@@ -608,6 +608,18 @@ components:
           type: integer
         staged:
           type: integer
+        queriesRun:
+          type: integer
+          description: Number of queries available in this bucket
+        qualifiedRate:
+          type: integer
+          description: Percentage of found candidates that are qualified
+        promotedRate:
+          type: integer
+          description: Percentage of found candidates that were promoted
+        rejectedRate:
+          type: integer
+          description: Percentage of found candidates that were rejected
       required:
         - bucket
         - label
@@ -617,3 +629,7 @@ components:
         - parked
         - rejected
         - staged
+        - queriesRun
+        - qualifiedRate
+        - promotedRate
+        - rejectedRate

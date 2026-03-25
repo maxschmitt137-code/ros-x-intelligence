@@ -169,7 +169,7 @@ function GitHubSearchSection({ onImported }: { onImported: () => void }) {
       const res = await fetch(`${import.meta.env.BASE_URL}api/github-search/import`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: r.username, bucket: selectedBucket }),
+        body: JSON.stringify({ username: r.username, bucket: selectedBucket, sourceQuery: lastQuery }),
       });
       if (!res.ok) {
         const d = await res.json();

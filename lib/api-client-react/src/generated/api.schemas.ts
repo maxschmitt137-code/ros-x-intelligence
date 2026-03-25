@@ -263,6 +263,14 @@ export interface BucketScoreboardRow {
   parked: number;
   rejected: number;
   staged: number;
+  /** Number of queries available in this bucket */
+  queriesRun: number;
+  /** Percentage of found candidates that are qualified */
+  qualifiedRate: number;
+  /** Percentage of found candidates that were promoted */
+  promotedRate: number;
+  /** Percentage of found candidates that were rejected */
+  rejectedRate: number;
 }
 
 export interface PipelineStats {

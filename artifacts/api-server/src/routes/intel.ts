@@ -13,6 +13,14 @@ const BUCKET_LABELS: Record<string, string> = {
   repo_discovery: "Repo Discovery",
 };
 
+const BUCKET_QUERY_COUNTS: Record<string, number> = {
+  underutilized_freelancers: 6,
+  active_hunters: 6,
+  silent_high_performers: 6,
+  dach_senior_fit: 6,
+  repo_discovery: 5,
+};
+
 router.get("/stats", async (_req, res) => {
   const candidates = await db.select().from(candidatesTable);
   const outcomes = await db.select().from(outcomesTable).orderBy(desc(outcomesTable.createdAt));
@@ -73,6 +81,11 @@ router.get("/stats", async (_req, res) => {
     const parkedCount = bucketCandidates.filter((c) => c.feedStatus === "parked").length;
     const rejectedCount = bucketCandidates.filter((c) => c.feedStatus === "rejected").length;
     const stagedInBucket = bucketCandidates.filter((c) => c.feedStatus === "staged").length;
+    const queriesRun = BUCKET_QUERY_COUNTS[bucket] ?? 0;
+
+    const qualifiedRate = totalFound > 0 ? Math.round((qualified / totalFound) * 100) : 0;
+    const promotedRate = totalFound > 0 ? Math.round((promoted / totalFound) * 100) : 0;
+    const rejectedRate = totalFound > 0 ? Math.round((rejectedCount / totalFound) * 100) : 0;
 
     return {
       bucket,
@@ -83,6 +96,10 @@ router.get("/stats", async (_req, res) => {
       parked: parkedCount,
       rejected: rejectedCount,
       staged: stagedInBucket,
+      queriesRun,
+      qualifiedRate,
+      promotedRate,
+      rejectedRate,
     };
   }).filter((row) => row.totalFound > 0 || Object.keys(BUCKET_LABELS).includes(row.bucket));
 

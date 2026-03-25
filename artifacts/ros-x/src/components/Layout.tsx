@@ -13,8 +13,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const navItems = [
     { path: "/", label: "Feed", icon: Activity },
     { path: "/pipeline", label: "Pipeline", icon: LayoutDashboard },
-    { path: "/inbox", label: "Inbox", icon: Inbox, badge: stagedCount > 0 ? stagedCount : undefined },
     { path: "/scout", label: "Scout", icon: Target },
+    { path: "/inbox", label: "Inbox", icon: Inbox, badge: stagedCount > 0 ? stagedCount : undefined },
     { path: "/intel", label: "Intel", icon: BarChart3 },
   ];
 

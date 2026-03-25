@@ -250,36 +250,38 @@ function QueryScoreboard({ rows }: { rows: BucketScoreboardRow[] }) {
           <thead>
             <tr className="text-muted-foreground border-b border-border/30">
               <th className="text-left py-2 pr-3 font-mono uppercase text-[10px]">Bucket</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Queries</th>
               <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Found</th>
-              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Qualified</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Qualified %</th>
               <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Staged</th>
-              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Promoted</th>
-              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Parked</th>
-              <th className="text-right py-2 pl-2 font-mono uppercase text-[10px]">Rejected</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Promoted %</th>
+              <th className="text-right py-2 px-2 font-mono uppercase text-[10px]">Rejected %</th>
             </tr>
           </thead>
           <tbody>
-            {rows.filter((r) => r.totalFound > 0).map((row) => {
-              const promoteRate = row.totalFound > 0 ? Math.round((row.promoted / row.totalFound) * 100) : 0;
-              return (
-                <tr key={row.bucket} className="border-b border-border/20 hover:bg-secondary/20 transition-colors">
-                  <td className="py-2 pr-3 text-white font-medium">{row.label}</td>
-                  <td className="py-2 px-2 text-right font-mono text-muted-foreground">{row.totalFound}</td>
-                  <td className="py-2 px-2 text-right font-mono">
-                    <span className={clsx(row.qualified > 0 ? "text-success" : "text-muted-foreground")}>{row.qualified}</span>
-                  </td>
-                  <td className="py-2 px-2 text-right font-mono text-warning">{row.staged}</td>
-                  <td className="py-2 px-2 text-right font-mono">
-                    <span className={clsx(row.promoted > 0 ? "text-primary" : "text-muted-foreground")}>{row.promoted}</span>
-                    {row.promoted > 0 && <span className="text-muted-foreground text-[10px] ml-1">({promoteRate}%)</span>}
-                  </td>
-                  <td className="py-2 px-2 text-right font-mono text-muted-foreground">{row.parked}</td>
-                  <td className="py-2 pl-2 text-right font-mono">
-                    <span className={clsx(row.rejected > 0 ? "text-destructive" : "text-muted-foreground")}>{row.rejected}</span>
-                  </td>
-                </tr>
-              );
-            })}
+            {rows.filter((r) => r.totalFound > 0).map((row) => (
+              <tr key={row.bucket} className="border-b border-border/20 hover:bg-secondary/20 transition-colors">
+                <td className="py-2 pr-3 text-white font-medium">{row.label}</td>
+                <td className="py-2 px-2 text-right font-mono text-muted-foreground">{row.queriesRun}</td>
+                <td className="py-2 px-2 text-right font-mono text-muted-foreground">{row.totalFound}</td>
+                <td className="py-2 px-2 text-right font-mono">
+                  <span className={clsx((row.qualifiedRate ?? 0) > 0 ? "text-success" : "text-muted-foreground")}>
+                    {row.qualified}<span className="text-muted-foreground text-[10px] ml-1">({row.qualifiedRate ?? 0}%)</span>
+                  </span>
+                </td>
+                <td className="py-2 px-2 text-right font-mono text-warning">{row.staged}</td>
+                <td className="py-2 px-2 text-right font-mono">
+                  <span className={clsx((row.promotedRate ?? 0) > 0 ? "text-primary" : "text-muted-foreground")}>
+                    {row.promoted}<span className="text-muted-foreground text-[10px] ml-1">({row.promotedRate ?? 0}%)</span>
+                  </span>
+                </td>
+                <td className="py-2 pl-2 text-right font-mono">
+                  <span className={clsx((row.rejectedRate ?? 0) > 0 ? "text-destructive" : "text-muted-foreground")}>
+                    {row.rejected}<span className="text-muted-foreground text-[10px] ml-1">({row.rejectedRate ?? 0}%)</span>
+                  </span>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -300,8 +302,8 @@ export default function Inbox() {
       { id, data: { feedStatus: status } },
       {
         onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: ["listCandidates"] });
-          queryClient.invalidateQueries({ queryKey: ["getStats"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/candidates"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/intel/stats"] });
         },
       }
     );

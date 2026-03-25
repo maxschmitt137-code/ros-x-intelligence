@@ -536,6 +536,18 @@ export const GetStatsResponse = zod.object({
       parked: zod.number(),
       rejected: zod.number(),
       staged: zod.number(),
+      queriesRun: zod
+        .number()
+        .describe("Number of queries available in this bucket"),
+      qualifiedRate: zod
+        .number()
+        .describe("Percentage of found candidates that are qualified"),
+      promotedRate: zod
+        .number()
+        .describe("Percentage of found candidates that were promoted"),
+      rejectedRate: zod
+        .number()
+        .describe("Percentage of found candidates that were rejected"),
     }),
   ),
 });
