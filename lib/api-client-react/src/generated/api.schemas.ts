@@ -161,6 +161,10 @@ export interface Candidate {
   responseProbability?: number | null;
   /** Talent cluster IDs */
   clusterIds?: string[] | null;
+  /** Ghosting risk score 0-100 */
+  ghostingRiskScore?: number | null;
+  /** When ghosting risk was last calculated */
+  ghostingRiskCalculatedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   lastOutcomeType?: string | null;

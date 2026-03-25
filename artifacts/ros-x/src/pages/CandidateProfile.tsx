@@ -25,6 +25,10 @@ import {
   Target,
   CheckCircle2,
   Brain,
+  Ghost,
+  ChevronDown,
+  ChevronUp,
+  Lightbulb,
 } from "lucide-react";
 
 type TabId = "overview" | "timeline" | "opportunities" | "outreach";
@@ -35,6 +39,130 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "opportunities", label: "Opportunities" },
   { id: "outreach", label: "Outreach" },
 ];
+
+type GhostingSignalEntry = {
+  id: number;
+  signalType: string;
+  signalValue: number;
+  label: string;
+  description: string;
+  intervention: string;
+  detectedAt: string;
+};
+
+type GhostingRiskData = {
+  ghostingRiskScore: number | null;
+  riskLevel: "LOW" | "ELEVATED" | "HIGH";
+  signals: GhostingSignalEntry[];
+};
+
+function GhostingRiskPanel({ candidateId, score }: { candidateId: number; score?: number | null }) {
+  const [expanded, setExpanded] = useState(false);
+
+  const { data: riskData } = useQuery<GhostingRiskData>({
+    queryKey: [`/api/candidates/${candidateId}/ghosting-signals`],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/candidates/${candidateId}/ghosting-signals`, { signal });
+      if (!res.ok) throw new Error("Failed to fetch ghosting signals");
+      return res.json();
+    },
+    enabled: !isNaN(candidateId),
+  });
+
+  const riskScore = riskData?.ghostingRiskScore ?? score;
+  const riskLevel = riskData?.riskLevel ?? (
+    (riskScore ?? 0) >= 70 ? "HIGH" : (riskScore ?? 0) >= 40 ? "ELEVATED" : "LOW"
+  );
+  const signals = riskData?.signals ?? [];
+
+  if (riskScore == null) return null;
+
+  const levelStyles = {
+    HIGH: {
+      container: "border-destructive/40 bg-destructive/5",
+      badge: "bg-destructive/20 text-destructive border-destructive/40",
+      icon: "text-destructive",
+      bar: "bg-destructive",
+    },
+    ELEVATED: {
+      container: "border-warning/40 bg-warning/5",
+      badge: "bg-warning/20 text-warning border-warning/40",
+      icon: "text-warning",
+      bar: "bg-warning",
+    },
+    LOW: {
+      container: "border-border/30 bg-card/20",
+      badge: "bg-secondary text-muted-foreground border-border/50",
+      icon: "text-muted-foreground",
+      bar: "bg-muted-foreground/30",
+    },
+  };
+
+  const style = levelStyles[riskLevel];
+
+  return (
+    <div className={clsx("glass-panel rounded-2xl p-6 space-y-4 border", style.container)}>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Ghost className={clsx("w-5 h-5", style.icon)} />
+          <h2 className="text-sm font-mono uppercase tracking-wider text-white">Ghosting Risk</h2>
+          <span className={clsx("px-2 py-0.5 rounded text-[10px] font-bold border tracking-widest", style.badge)}>
+            {riskLevel}
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className={clsx("text-2xl font-display font-bold", style.icon)}>{riskScore}</span>
+          <span className="text-xs text-muted-foreground font-mono">/100</span>
+        </div>
+      </div>
+
+      <div className="h-2 bg-secondary/50 rounded-full overflow-hidden">
+        <div
+          className={clsx("h-full rounded-full transition-all", style.bar)}
+          style={{ width: `${riskScore}%` }}
+        />
+      </div>
+
+      {signals.length > 0 && (
+        <div>
+          <button
+            onClick={() => setExpanded(!expanded)}
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-white transition-colors"
+          >
+            {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            {signals.length} signal{signals.length !== 1 ? "s" : ""} detected
+          </button>
+
+          {expanded && (
+            <div className="mt-3 space-y-3">
+              {signals.slice(0, 5).map((signal) => (
+                <div key={signal.id} className="p-3 rounded-xl bg-secondary/20 border border-border/30 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className={clsx("text-[10px] font-bold uppercase tracking-wide", style.icon)}>
+                      {signal.label}
+                    </span>
+                    <span className="text-[10px] font-mono text-muted-foreground">
+                      {Math.round(signal.signalValue * 100)}% strength
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300">{signal.description}</p>
+                  <div className="flex items-start gap-1.5 text-xs text-primary/80">
+                    <Lightbulb className="w-3 h-3 shrink-0 mt-0.5" />
+                    <span className="italic">{signal.intervention}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {signals.length === 0 && riskScore >= 40 && (
+        <p className="text-xs text-muted-foreground">Risk score elevated based on process age and activity patterns.</p>
+      )}
+    </div>
+  );
+}
 
 function ScoreAxis({
   label,
@@ -498,6 +626,8 @@ export default function CandidateProfile() {
                 )}
               </div>
             ) : null}
+
+            <GhostingRiskPanel candidateId={candidateId} score={candidate.ghostingRiskScore} />
 
             {candidate.switchReason && candidate.switchReason !== "No explicit signal" && (
               <div className="glass-panel rounded-2xl p-6">

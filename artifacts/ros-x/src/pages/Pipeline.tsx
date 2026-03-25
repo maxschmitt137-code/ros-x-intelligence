@@ -5,7 +5,7 @@ import { useListCandidates, useUpdateCandidateStatus, type Candidate } from "@wo
 import { ReasonPicker } from "@/components/ReasonPicker";
 import { CandidateTimeline } from "@/components/CandidateTimeline";
 import { clsx } from "clsx";
-import { Activity, Clock, Zap, PauseCircle, XCircle } from "lucide-react";
+import { Activity, Clock, Zap, PauseCircle, XCircle, Ghost } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
 const COLUMNS = [
@@ -95,7 +95,19 @@ export default function Pipeline() {
                           {candidate.placementEnergy}
                         </div>
                       </div>
-                      <p className="text-xs text-muted-foreground mb-3 truncate">{candidate.role || "Unknown Role"}</p>
+                      <p className="text-xs text-muted-foreground mb-2 truncate">{candidate.role || "Unknown Role"}</p>
+
+                      {(candidate.ghostingRiskScore ?? 0) >= 40 && (
+                        <div className={clsx(
+                          "flex items-center gap-1 text-[10px] font-bold border px-2 py-0.5 rounded mb-2 w-fit",
+                          (candidate.ghostingRiskScore ?? 0) >= 70
+                            ? "text-destructive border-destructive/30 bg-destructive/10"
+                            : "text-warning border-warning/30 bg-warning/10"
+                        )}>
+                          <Ghost className="w-3 h-3" />
+                          {(candidate.ghostingRiskScore ?? 0) >= 70 ? "HIGH" : "ELEVATED"} GHOST RISK {candidate.ghostingRiskScore}
+                        </div>
+                      )}
                       
                       <div className="flex justify-between items-center text-[10px] text-muted-foreground font-mono pt-2 border-t border-border/40 mb-3">
                         <span className="flex items-center gap-1"><Activity className="w-3 h-3"/> {(candidate.switchProbability*100).toFixed(0)}%</span>

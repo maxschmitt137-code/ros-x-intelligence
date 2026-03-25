@@ -1,15 +1,78 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { candidatesTable, outcomesTable, roleTemplatesTable, candidateJobMatchesTable, jobsTable, opportunitiesTable, companyTruthTable, reengagementSuggestionsTable } from "@workspace/db/schema";
+import { candidatesTable, outcomesTable, roleTemplatesTable, candidateJobMatchesTable, jobsTable, opportunitiesTable, companyTruthTable, reengagementSuggestionsTable, candidateEventsTable, ghostingSignalsTable } from "@workspace/db/schema";
 import { desc, sql, eq } from "drizzle-orm";
 import { FEED_RANKING_FORMULA } from "../lib/behavioral-engine.js";
 import { backfillBehavioralFields } from "../lib/backfill-behavioral.js";
+import { detectGhostingSignals, calculateGhostingRisk, type CandidateActivityHistory } from "../lib/ghosting-risk-engine.js";
 
 const router: IRouter = Router();
 
 router.post("/backfill-behavioral", async (_req, res) => {
   const result = await backfillBehavioralFields();
   res.json(result);
+});
+
+router.post("/refresh-ghosting-risk-all", async (_req, res) => {
+  const activeCandidates = await db
+    .select({ id: candidatesTable.id, createdAt: candidatesTable.createdAt, state: candidatesTable.state, switchReason: candidatesTable.switchReason, notes: candidatesTable.notes })
+    .from(candidatesTable)
+    .where(eq(candidatesTable.feedStatus, "active"));
+
+  let processed = 0;
+  let errors = 0;
+
+  for (const candidate of activeCandidates) {
+    try {
+      const outcomes = await db.select({ outcomeType: outcomesTable.outcomeType, notes: outcomesTable.notes, createdAt: outcomesTable.createdAt })
+        .from(outcomesTable).where(eq(outcomesTable.candidateId, candidate.id));
+      const events = await db.select({ eventType: candidateEventsTable.eventType, metadata: candidateEventsTable.metadata, createdAt: candidateEventsTable.createdAt, fromStatus: candidateEventsTable.fromStatus, toStatus: candidateEventsTable.toStatus })
+        .from(candidateEventsTable).where(eq(candidateEventsTable.candidateId, candidate.id));
+
+      const history: CandidateActivityHistory = {
+        candidate: {
+          createdAt: candidate.createdAt,
+          state: candidate.state,
+          switchReason: candidate.switchReason,
+          notes: candidate.notes,
+        },
+        outcomes: outcomes.map((o) => ({ outcomeType: o.outcomeType, notes: o.notes, createdAt: o.createdAt })),
+        events: events.map((e) => ({
+          eventType: e.eventType,
+          metadata: e.metadata as Record<string, unknown> | null,
+          createdAt: e.createdAt,
+          fromStatus: e.fromStatus,
+          toStatus: e.toStatus,
+        })),
+        messages: [],
+      };
+
+      const signals = detectGhostingSignals(history);
+      const risk = calculateGhostingRisk(signals);
+
+      await db.update(candidatesTable)
+        .set({ ghostingRiskScore: risk.score, ghostingRiskCalculatedAt: new Date() })
+        .where(eq(candidatesTable.id, candidate.id));
+
+      if (signals.length > 0) {
+        await db.delete(ghostingSignalsTable).where(eq(ghostingSignalsTable.candidateId, candidate.id));
+        await db.insert(ghostingSignalsTable).values(
+          signals.map((s) => ({
+            candidateId: candidate.id,
+            signalType: s.signalType,
+            signalValue: s.signalValue,
+            context: s.context,
+          }))
+        );
+      }
+
+      processed++;
+    } catch {
+      errors++;
+    }
+  }
+
+  res.json({ processed, errors, total: activeCandidates.length });
 });
 
 const BUCKET_LABELS: Record<string, string> = {

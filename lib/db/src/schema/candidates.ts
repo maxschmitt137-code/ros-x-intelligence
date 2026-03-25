@@ -118,6 +118,10 @@ export const candidatesTable = pgTable("candidates", {
   responseProbability: real("response_probability"),      // 0–1
   clusterIds: text("cluster_ids").array(),               // talent cluster IDs
 
+  // Ghosting Risk Engine
+  ghostingRiskScore: real("ghosting_risk_score"),         // 0–100
+  ghostingRiskCalculatedAt: timestamp("ghosting_risk_calculated_at", { withTimezone: true }),
+
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -201,6 +205,30 @@ export const insertRoleTemplateSchema = createInsertSchema(roleTemplatesTable).o
   updatedAt: true,
   isBuiltIn: true,
 });
+
+export const ghostingSignalTypeEnum = pgEnum("ghosting_signal_type", [
+  "response_delay_drift",
+  "stage_slowdown",
+  "repeated_reschedules",
+  "shorter_replies",
+  "comp_mismatch_signal",
+  "process_length_breach",
+  "competitor_heat",
+  "no_urgency_signal",
+  "silence_after_positive",
+]);
+
+export const ghostingSignalsTable = pgTable("ghosting_signals", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull().references(() => candidatesTable.id, { onDelete: "cascade" }),
+  signalType: ghostingSignalTypeEnum("signal_type").notNull(),
+  signalValue: real("signal_value").notNull().default(0),
+  context: jsonb("context"),
+  detectedAt: timestamp("detected_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type GhostingSignal = typeof ghostingSignalsTable.$inferSelect;
+export type InsertGhostingSignal = typeof ghostingSignalsTable.$inferInsert;
 
 export const talentClustersTable = pgTable("talent_clusters", {
   id: serial("id").primaryKey(),

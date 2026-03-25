@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert, PauseCircle, XCircle, ChevronDown, ChevronUp, GitBranch, TrendingUp, Shield, MessageCircle, Brain } from "lucide-react";
+import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert, PauseCircle, XCircle, ChevronDown, ChevronUp, GitBranch, TrendingUp, Shield, MessageCircle, Brain, Ghost } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
 import type { Candidate } from "@workspace/api-client-react";
@@ -50,6 +50,25 @@ type Props = {
   index: number;
   templateName?: string | null;
 };
+
+function GhostingRiskBadge({ score }: { score?: number | null }) {
+  if (score == null || score < 40) return null;
+  const isHigh = score >= 70;
+  return (
+    <span
+      title={`Ghosting risk: ${score}/100 — ${isHigh ? "HIGH: candidate likely to drop off" : "ELEVATED: watch for warning signals"}`}
+      className={clsx(
+        "px-2 py-0.5 rounded-md text-[10px] font-bold border tracking-wide flex items-center gap-1",
+        isHigh
+          ? "text-destructive border-destructive/40 bg-destructive/15 animate-pulse"
+          : "text-warning border-warning/40 bg-warning/10"
+      )}
+    >
+      <Ghost className="w-2.5 h-2.5" />
+      {isHigh ? "HIGH GHOST RISK" : "GHOST RISK"} {score}
+    </span>
+  );
+}
 
 const PHASE_CONFIG: Record<string, { color: string; glow: string; desc: string }> = {
   Switching:   { color: "text-success border-success/40 bg-success/15",    glow: "shadow-[0_0_10px_rgba(34,197,94,0.25)]",   desc: "Actively seeking new role" },
@@ -227,6 +246,8 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
                     {Math.round(responseProbability * 100)}% REPLY
                   </span>
                 )}
+
+                <GhostingRiskBadge score={candidate.ghostingRiskScore} />
               </div>
             )}
 

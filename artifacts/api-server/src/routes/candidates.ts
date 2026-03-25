@@ -6,6 +6,7 @@ import {
   candidateEventsTable,
   opportunitiesTable,
   knowledgeEntriesTable,
+  ghostingSignalsTable,
 } from "@workspace/db/schema";
 import {
   CreateCandidateBody,
@@ -23,6 +24,14 @@ import {
   computeBehavioralRankScore,
   FEED_RANKING_FORMULA,
 } from "../lib/behavioral-engine.js";
+import {
+  detectGhostingSignals,
+  calculateGhostingRisk,
+  getInterventionRecommendation,
+  getSignalLabel,
+  getSignalDescription,
+  type CandidateActivityHistory,
+} from "../lib/ghosting-risk-engine.js";
 
 const VALID_FEED_STATUSES = ["staged", "active", "parked", "rejected"] as const;
 type FeedStatusValue = typeof VALID_FEED_STATUSES[number];
@@ -163,11 +172,68 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
     frictionLabel: c.frictionLabel ?? null,
     responseProbability: c.responseProbability ?? null,
     clusterIds: c.clusterIds ?? null,
+    ghostingRiskScore: c.ghostingRiskScore ?? null,
+    ghostingRiskCalculatedAt: c.ghostingRiskCalculatedAt ? c.ghostingRiskCalculatedAt.toISOString() : null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
     lastOutcomeType: lastOutcomeType ?? null,
     outcomesCount: outcomesCount ?? 0,
   };
+}
+
+async function runGhostingRiskForCandidate(candidateId: number): Promise<void> {
+  try {
+    const [candidate] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, candidateId));
+    if (!candidate) return;
+
+    if (!["active"].includes(candidate.feedStatus)) return;
+
+    const outcomes = await db.select().from(outcomesTable).where(eq(outcomesTable.candidateId, candidateId)).orderBy(desc(outcomesTable.createdAt));
+    const events = await db.select().from(candidateEventsTable).where(eq(candidateEventsTable.candidateId, candidateId)).orderBy(desc(candidateEventsTable.createdAt));
+
+    const history: CandidateActivityHistory = {
+      candidate: {
+        createdAt: candidate.createdAt,
+        state: candidate.state,
+        switchReason: candidate.switchReason,
+        notes: candidate.notes,
+      },
+      outcomes: outcomes.map((o) => ({
+        outcomeType: o.outcomeType,
+        notes: o.notes,
+        createdAt: o.createdAt,
+      })),
+      events: events.map((e) => ({
+        eventType: e.eventType,
+        metadata: e.metadata as Record<string, unknown> | null,
+        createdAt: e.createdAt,
+        fromStatus: e.fromStatus,
+        toStatus: e.toStatus,
+      })),
+      messages: [],
+    };
+
+    const signals = detectGhostingSignals(history);
+    const risk = calculateGhostingRisk(signals);
+
+    await db.update(candidatesTable)
+      .set({ ghostingRiskScore: risk.score, ghostingRiskCalculatedAt: new Date() })
+      .where(eq(candidatesTable.id, candidateId));
+
+    if (signals.length > 0) {
+      await db.delete(ghostingSignalsTable).where(eq(ghostingSignalsTable.candidateId, candidateId));
+      await db.insert(ghostingSignalsTable).values(
+        signals.map((s) => ({
+          candidateId,
+          signalType: s.signalType,
+          signalValue: s.signalValue,
+          context: s.context,
+        }))
+      );
+    }
+  } catch {
+    // Non-critical — do not propagate
+  }
 }
 
 function computeBehavioralFields(
@@ -497,6 +563,8 @@ router.post("/:id/outcomes", async (req, res) => {
     await logEvent(id, "state_changed", { fromStatus: candidate.state, toStatus: "SWITCHING" });
   }
 
+  setImmediate(() => { void runGhostingRiskForCandidate(id); });
+
   autoLearnFromOutcome({
     candidateId: id,
     outcomeType: data.outcomeType,
@@ -604,6 +672,69 @@ router.get("/:id/outcomes", async (req, res) => {
     templateScoreDelta: o.templateScoreDelta ?? null,
     createdAt: o.createdAt.toISOString(),
   })));
+});
+
+router.get("/:id/ghosting-signals", async (req, res) => {
+  const id = parseInt(req.params.id ?? "");
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid ID" });
+    return;
+  }
+
+  const [candidate] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, id));
+  if (!candidate) {
+    res.status(404).json({ error: "Candidate not found" });
+    return;
+  }
+
+  const signals = await db
+    .select()
+    .from(ghostingSignalsTable)
+    .where(eq(ghostingSignalsTable.candidateId, id))
+    .orderBy(desc(ghostingSignalsTable.detectedAt));
+
+  const enriched = signals.map((s) => ({
+    id: s.id,
+    candidateId: s.candidateId,
+    signalType: s.signalType,
+    signalValue: s.signalValue,
+    context: s.context ?? {},
+    label: getSignalLabel(s.signalType as Parameters<typeof getSignalLabel>[0]),
+    description: getSignalDescription({
+      signalType: s.signalType as Parameters<typeof getSignalDescription>[0]["signalType"],
+      signalValue: s.signalValue,
+      context: (s.context ?? {}) as Record<string, unknown>,
+    }),
+    intervention: getInterventionRecommendation(s.signalType as Parameters<typeof getInterventionRecommendation>[0]),
+    detectedAt: s.detectedAt.toISOString(),
+  }));
+
+  res.json({
+    ghostingRiskScore: candidate.ghostingRiskScore ?? null,
+    ghostingRiskCalculatedAt: candidate.ghostingRiskCalculatedAt ? candidate.ghostingRiskCalculatedAt.toISOString() : null,
+    riskLevel:
+      (candidate.ghostingRiskScore ?? 0) >= 70 ? "HIGH" :
+      (candidate.ghostingRiskScore ?? 0) >= 40 ? "ELEVATED" : "LOW",
+    signals: enriched,
+  });
+});
+
+router.post("/:id/refresh-ghosting-risk", async (req, res) => {
+  const id = parseInt(req.params.id ?? "");
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid ID" });
+    return;
+  }
+  await runGhostingRiskForCandidate(id);
+  const [candidate] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, id));
+  if (!candidate) {
+    res.status(404).json({ error: "Candidate not found" });
+    return;
+  }
+  res.json({
+    ghostingRiskScore: candidate.ghostingRiskScore ?? null,
+    ghostingRiskCalculatedAt: candidate.ghostingRiskCalculatedAt ? candidate.ghostingRiskCalculatedAt.toISOString() : null,
+  });
 });
 
 router.get("/:id/timeline", async (req, res) => {
