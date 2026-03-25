@@ -17,11 +17,15 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  BestHookResponse,
   Candidate,
   CandidateEvent,
   CreateCandidateInput,
   CreateRoleTemplateInput,
   ErrorResponse,
+  GenerateOutreachInput,
+  GenerateOutreachResponse,
+  GetBestHookParams,
   HealthStatus,
   ListCandidatesParams,
   LogOutcomeInput,
@@ -1516,5 +1520,164 @@ export function useGetConnectedTalent(candidateId: number, options?: {
 }) {
   const queryOptions = getConnectedTalentQueryOptions(candidateId, options);
   const query = useQuery(queryOptions);
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Generate a personalised outreach message for a candidate
+ */
+export const generateOutreach = async (
+  body: GenerateOutreachInput,
+  options?: RequestInit,
+): Promise<GenerateOutreachResponse> => {
+  return customFetch<GenerateOutreachResponse>(`/api/outreach/generate`, {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(body),
+  });
+};
+
+export const getGenerateOutreachMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generateOutreach>>,
+    TError,
+    { data: GenerateOutreachInput },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof generateOutreach>>,
+  TError,
+  { data: GenerateOutreachInput },
+  TContext
+> => {
+  const mutationKey = ["generateOutreach"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof generateOutreach>>,
+    { data: GenerateOutreachInput }
+  > = (props) => {
+    const { data } = props ?? {};
+    return generateOutreach(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type GenerateOutreachMutationResult = NonNullable<
+  Awaited<ReturnType<typeof generateOutreach>>
+>;
+export type GenerateOutreachMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Generate a personalised outreach message for a candidate
+ */
+export const useGenerateOutreach = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generateOutreach>>,
+    TError,
+    { data: GenerateOutreachInput },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof generateOutreach>>,
+  TError,
+  { data: GenerateOutreachInput },
+  TContext
+> => {
+  return useMutation(getGenerateOutreachMutationOptions(options));
+};
+
+/**
+ * @summary Get the recommended hook type for a candidate and channel
+ */
+export const getBestHook = async (
+  params: GetBestHookParams,
+  options?: RequestInit,
+): Promise<BestHookResponse> => {
+  const normalizedParams = new URLSearchParams();
+  normalizedParams.append("candidateId", String(params.candidateId));
+  if (params.channel !== undefined) {
+    normalizedParams.append("channel", params.channel);
+  }
+  return customFetch<BestHookResponse>(`/api/outreach/best-hook?${normalizedParams.toString()}`, {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetBestHookQueryKey = (params: GetBestHookParams) => {
+  return [`/api/outreach/best-hook`, params] as const;
+};
+
+export const getGetBestHookQueryOptions = <
+  TData = Awaited<ReturnType<typeof getBestHook>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetBestHookParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBestHook>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getGetBestHookQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getBestHook>>> = ({
+    signal,
+  }) => getBestHook(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getBestHook>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetBestHookQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getBestHook>>
+>;
+export type GetBestHookQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get the recommended hook type for a candidate and channel
+ */
+export function useGetBestHook<
+  TData = Awaited<ReturnType<typeof getBestHook>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetBestHookParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBestHook>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetBestHookQueryOptions(params, options);
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
   return { ...query, queryKey: queryOptions.queryKey };
 }

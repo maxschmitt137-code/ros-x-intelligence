@@ -86,7 +86,7 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with p
 
 ### Live Features
 - **Feed**: Ranked candidates by PE. Daily Brief (top 5 CONTACT NOW / THIS WEEK). Search filter.
-- **AI Outreach Generator**: POST /api/outreach/generate — generates personalised messages per candidate using OpenAI (gpt-5-mini). Adapts to hook type, state, best channel, location (auto German for DE candidates).
+- **AI Outreach Generator v2**: Context-aware message generation. POST /api/outreach/generate (accepts optional opportunityId and jobId) — uses structured chain-of-thought prompting (signals → hook selection → message → self-critique). Injects opportunity context (decisionSentence, whyNow, opportunityScore) and job context (title, stackCore, urgencyScore) when provided. GET /api/outreach/best-hook — pre-flight hook recommendation from hook×channel matrix. UI shows "Recommended: [hook]" chip before generation and "Why this message?" collapsible panel after generation (shows selected hook, signals used, confidence level). Model: gpt-4o-mini. German-aware for DE/AT/CH locations.
 - **GitHub Radar (Scout tab)**: 5 search buckets × 6 queries each. Live search → scoring → one-click import. Custom query support.
 - **Pipeline**: Kanban-style view by state.
 - **Opportunities Router**: Decision engine for who to contact today, for which role, at which company, via which channel.
@@ -96,7 +96,8 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with p
 
 ### API Routes
 - `GET/POST /api/candidates` — CRUD + scoring engine
-- `POST /api/outreach/generate` — AI message generation (OpenAI via Replit AI Integrations)
+- `POST /api/outreach/generate` — AI message generation v2 (accepts optional opportunityId, jobId; returns selectedHook, hookRationale, contextUsed, confidenceLevel)
+- `GET /api/outreach/best-hook` — pre-flight hook recommendation from hook×channel matrix
 - `POST /api/github-search/run` — live GitHub search + scoring
 - `POST /api/github-search/import` — import GitHub profile as candidate
 - `GET /api/github-search/buckets` — list search buckets
@@ -106,8 +107,8 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with p
 ### AI Integration
 - Uses Replit AI Integrations (OpenAI proxy) — no API key required
 - Env vars: `AI_INTEGRATIONS_OPENAI_BASE_URL`, `AI_INTEGRATIONS_OPENAI_API_KEY`
-- Model: `gpt-5-mini` for outreach generation
-- Token limit: always 8192 (`max_completion_tokens`)
+- Model: `gpt-4o-mini` for outreach generation (upgraded from gpt-5-mini in v2)
+- Token limit: 1024 (`max_completion_tokens`) for outreach generation (faster, under 5s)
 
 ### Database
 - `candidates` table: all scoring fields, state, stack, type, hookType, bestChannel, switchReason

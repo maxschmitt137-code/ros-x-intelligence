@@ -246,6 +246,67 @@ paths:
               schema:
                 $ref: "#/components/schemas/PipelineStats"
 
+  /outreach/generate:
+    post:
+      operationId: generateOutreach
+      tags: [outreach]
+      summary: Generate a personalised outreach message for a candidate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateOutreachInput"
+      responses:
+        "200":
+          description: Generated outreach message with context
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerateOutreachResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Candidate not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /outreach/best-hook:
+    get:
+      operationId: getBestHook
+      tags: [outreach]
+      summary: Get the recommended hook type for a candidate and channel
+      parameters:
+        - name: candidateId
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Recommended hook details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BestHookResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /role-templates:
     get:
       operationId: listRoleTemplates
@@ -361,6 +422,97 @@ paths:
 
 components:
   schemas:
+    GenerateOutreachInput:
+      type: object
+      properties:
+        candidateId:
+          type: integer
+          description: ID of the candidate to generate an outreach message for
+        opportunityId:
+          type: integer
+          nullable: true
+          description: Optional opportunity ID to inject opportunity context into the message
+        jobId:
+          type: integer
+          nullable: true
+          description: Optional job ID to inject role-specific context into the message
+      required:
+        - candidateId
+
+    GenerateOutreachResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: The generated outreach message
+        candidateName:
+          type: string
+        bestChannel:
+          type: string
+          nullable: true
+        state:
+          type: string
+        hookType:
+          type: string
+          nullable: true
+          description: The candidate's default hook type
+        selectedHook:
+          type: string
+          description: The hook type actually selected for this generation
+        hookRationale:
+          type: string
+          description: Explanation of why this hook was selected
+        replyRate:
+          type: integer
+          nullable: true
+          description: Historical reply rate percentage for this hook on this channel (null if no data)
+        contextUsed:
+          type: array
+          items:
+            type: string
+          description: List of data signals used in this generation
+        confidenceLevel:
+          type: string
+          enum: [low, medium, high]
+          description: Confidence level based on candidate evidence count
+      required:
+        - message
+        - candidateName
+        - state
+        - selectedHook
+        - hookRationale
+        - contextUsed
+        - confidenceLevel
+
+    BestHookResponse:
+      type: object
+      properties:
+        hook:
+          type: string
+          description: The recommended hook type identifier
+        hookLabel:
+          type: string
+          description: Human-readable hook label
+        rationale:
+          type: string
+          description: Explanation of why this hook was recommended
+        replyRate:
+          type: integer
+          nullable: true
+          description: Historical reply rate percentage for this hook on the given channel
+        confidence:
+          type: string
+          enum: [low, medium, high]
+        channel:
+          type: string
+          description: The channel for which this hook recommendation applies
+      required:
+        - hook
+        - hookLabel
+        - rationale
+        - confidence
+        - channel
+
     HealthStatus:
       type: object
       properties:

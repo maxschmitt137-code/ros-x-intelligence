@@ -539,3 +539,54 @@ export type SeedRoleTemplates200 = {
   seeded: number;
   message?: string;
 };
+
+export interface GenerateOutreachInput {
+  candidateId: number;
+  opportunityId?: number | null;
+  jobId?: number | null;
+}
+
+export type GenerateOutreachResponseConfidenceLevel =
+  (typeof GenerateOutreachResponseConfidenceLevel)[keyof typeof GenerateOutreachResponseConfidenceLevel];
+
+export const GenerateOutreachResponseConfidenceLevel = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+} as const;
+
+export interface GenerateOutreachResponse {
+  message: string;
+  candidateName: string;
+  bestChannel?: string | null;
+  state: string;
+  hookType?: string | null;
+  selectedHook: string;
+  hookRationale: string;
+  replyRate?: number | null;
+  contextUsed: string[];
+  confidenceLevel: GenerateOutreachResponseConfidenceLevel;
+}
+
+export type BestHookResponseConfidence =
+  (typeof BestHookResponseConfidence)[keyof typeof BestHookResponseConfidence];
+
+export const BestHookResponseConfidence = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+} as const;
+
+export interface BestHookResponse {
+  hook: string;
+  hookLabel: string;
+  rationale: string;
+  replyRate?: number | null;
+  confidence: BestHookResponseConfidence;
+  channel: string;
+}
+
+export type GetBestHookParams = {
+  candidateId: number;
+  channel?: string;
+};
