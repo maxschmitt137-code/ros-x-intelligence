@@ -576,14 +576,18 @@ function applyTemplateScoreAdjustments(
     qualificationScore + Math.min(niceMatchCount * 5, 20)
   ));
 
-  // preferredLocations: +8 priority boost if location matches
+  // preferredLocations: +8 priority boost if location matches, explicit reason either way
   const preferredLocations: string[] = roleTemplate.preferredLocations ?? [];
-  const locationMatch = preferredLocations.length > 0 && preferredLocations.some(
-    (loc: string) => location.includes(loc.toLowerCase()) || loc.toLowerCase().includes(location)
-  );
-  if (locationMatch) {
-    priorityScore = Math.min(100, priorityScore + 8);
-    reasons.push("preferred location match");
+  if (preferredLocations.length > 0) {
+    const locationMatch = preferredLocations.some(
+      (loc: string) => location.includes(loc.toLowerCase()) || loc.toLowerCase().includes(location)
+    );
+    if (locationMatch) {
+      priorityScore = Math.min(100, priorityScore + 8);
+      reasons.push("preferred location match");
+    } else {
+      reasons.push(`no preferred location match (expected: ${preferredLocations.slice(0, 2).join(", ")})`);
+    }
   }
 
   const templateDelta = Math.round(qualificationScore - baseQualification);

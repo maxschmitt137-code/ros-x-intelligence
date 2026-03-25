@@ -86,22 +86,25 @@ function TemplatePerformanceTable({ rows }: { rows: TemplatePerformanceRow[] }) 
                     <td className="py-2 px-2 text-right font-mono">
                       <span className={clsx(row.replied > 0 ? "text-success" : "text-muted-foreground")}>
                         {row.replied}
-                        {row.contactToRepliedRate > 0 && (
-                          <span className="text-muted-foreground text-[10px] ml-1">({row.contactToRepliedRate}%)</span>
+                        {row.repliedRate > 0 && (
+                          <span className="text-muted-foreground text-[10px] ml-1">({row.repliedRate}%)</span>
                         )}
                       </span>
                     </td>
                     <td className="py-2 px-2 text-right font-mono">
                       <span className={clsx(row.booked > 0 ? "text-success" : "text-muted-foreground")}>
                         {row.booked}
-                        {row.contactToBookedRate > 0 && (
-                          <span className="text-muted-foreground text-[10px] ml-1">({row.contactToBookedRate}%)</span>
+                        {row.bookedRate > 0 && (
+                          <span className="text-muted-foreground text-[10px] ml-1">({row.bookedRate}%)</span>
                         )}
                       </span>
                     </td>
                     <td className="py-2 px-2 text-right font-mono">
                       <span className={clsx(row.placed > 0 ? "text-purple-400" : "text-muted-foreground")}>
                         {row.placed}
+                        {row.placedRate > 0 && (
+                          <span className="text-muted-foreground text-[10px] ml-1">({row.placedRate}%)</span>
+                        )}
                       </span>
                     </td>
                     <td className="py-2 px-2 text-right font-mono">
@@ -495,6 +498,12 @@ export default function Intel() {
                       Logged {outcome.outcomeType.replace('_', ' ')}
                       {outcome.decisionSource === "template_override" && (
                         <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 text-[10px]">template</span>
+                      )}
+                      {outcome.decisionSource === "operator_override" && (
+                        <span className="px-1.5 py-0.5 rounded bg-warning/10 text-warning border border-warning/20 text-[10px]">operator</span>
+                      )}
+                      {outcome.decisionSource === "system_default" && (
+                        <span className="px-1.5 py-0.5 rounded bg-muted/10 text-muted-foreground border border-border/20 text-[10px]">system</span>
                       )}
                     </div>
                   </div>
