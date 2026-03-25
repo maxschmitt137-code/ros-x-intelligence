@@ -1,0 +1,81 @@
+Direkte Antwort: ihr seid auf dem richtigen Weg mit GitHub, aber ihr kratzt noch an der Oberfläche. Lass mich das vollständig aufmachen.
+
+Die Realität der Datenquellen
+Was legal und stabil funktioniert (APIs mit echten Daten):
+GitHub API — ihr nutzt das bereits. Kostenlos, stabil, sehr reich. 5000 Requests/Stunde mit Token. Das ist euer stärkster Kanal für Tech-Kandidaten und sollte noch tiefer genutzt werden: nicht nur User-Profile, sondern auch Commit-Aktivität, Issue-Kommentare (zeigen Reasoning-Qualität), Repository-Topics, und pushed_at als Timing-Signal.
+LinkedIn — hier ist die ehrliche Wahrheit: die offizielle API ist für Recruiting-Zwecke praktisch gesperrt, außer du bist Partner. Was legal und nutzbar ist: das öffentliche Web (manuelles Scouten), Phantombuster oder ähnliche Tools für semi-automatisiertes Profil-Scraping (Grauzone, AGB-konform ist es nicht), oder die LinkedIn Talent Solutions API wenn ihr irgendwann skaliert und Partner werdet.
+Was sofort und legal verfügbar ist:
+
+
+
+|Quelle                 |API            |Qualität            |Aufwand       |
+|-----------------------|---------------|--------------------|--------------|
+|GitHub                 |✅ Kostenlos    |Sehr hoch für Tech  |Gering        |
+|Stack Overflow         |✅ Kostenlos    |Hoch (Reasoning)    |Gering        |
+|Reddit                 |✅ Kostenlos    |Gut für Signale     |Mittel        |
+|Malt                   |❌ Kein API     |Gut für Freelancer  |Scraping nötig|
+|XING                   |✅ Basic API    |Gut für DACH        |Mittel        |
+|HackerNews             |✅ Firebase API |Sehr gut für Techies|Gering        |
+|[Dev.to](http://Dev.to)|✅ API          |Gut für Builder     |Gering        |
+|Indie Hackers          |❌ Kein API     |Gut für Founders    |Scraping      |
+|Remotive               |✅ API          |Jobs + Kandidaten   |Gering        |
+|We Work Remotely       |✅ RSS Feed     |Remote-Kandidaten   |Gering        |
+|Arbeitsagentur         |✅ API          |DACH Jobs           |Gering        |
+|Stepstone              |Teilweise      |DACH Jobs           |Mittel        |
+|Indeed                 |✅ Publisher API|Jobs global         |Mittel        |
+
+Was ihr konkret als nächstes einbauen solltet
+Tier 1 — Sofort, kein Risiko, hoher Wert:
+Stack Overflow API ist unterbewertet. Du kannst nach Nutzern suchen die in bestimmten Tags aktiv sind, ihre Antwortqualität bewerten, und Location filtern. Ein TypeScript-Experte mit 50+ guten Antworten auf Stack Overflow ist ein besseres Signal als 100 GitHub Stars.
+HackerNews “Who is hiring” und “Who wants to be hired” — monatlicher Thread, komplett öffentlich, voll mit DACH-Tech-Profilen. Diese Posts sind Gold für euren Use Case.
+Tier 2 — Etwas Aufwand, großer Hebel:
+XING hat eine Partner-API die für DACH-Recruiting freigegeben ist. Das ist der LinkedIn-Ersatz für den deutschsprachigen Markt. Lohnt sich zu beantragen wenn ihr erste Placements habt.
+Arbeitsagentur Jobsuche API ist komplett kostenlos und offiziell. Damit seht ihr nicht nur offene Stellen sondern auch Vakanzdauer — je länger eine Stelle offen, desto mehr Schmerzpunkt, desto besser euer Pitch.
+Tier 3 — Malt und Upwork als Signal-Quellen:
+Ohne API könnt ihr Malt über Playwright oder Puppeteer automatisch durchsuchen. Das ist eine Grauzone aber sehr verbreitet im Recruiting-Kontext. Der Wert: Stundensätze sind öffentlich sichtbar — das ist euer Identity Gap Sensor. Wer 45 EUR/h berechnet aber Senior-Level Stack hat ist euer perfekter Kandidat.
+
+Der konkrete Replit Task dafür
+
+Task #17 — Multi-Source Data Ingestion Layer
+
+Add these new data sources to the Scout search engine:
+
+1. Stack Overflow API
+   - Search users by tag expertise (e.g. typescript, php, kubernetes)
+   - Filter by location (Germany, Austria, Poland, Remote)
+   - Score by reputation + answer quality
+   - Extract: username, location, top tags, reputation, profile URL
+
+2. HackerNews "Who wants to be hired" Parser
+   - Monthly thread: search.hnsearch.com or algolia HN API
+   - Filter posts containing DACH locations or "remote"
+   - Extract: skills, location, availability, contact method
+   - Run monthly automatically
+
+3. GitHub Extended Signals (deeper than current)
+   - Add: commit frequency last 90 days (not just repo count)  
+   - Add: issue comment quality score (longer = better reasoning)
+   - Add: pushed_at recency as timing signal
+   - Add: topics as skill signals
+
+4. Job Board Demand Scanner (Arbeitsagentur API)
+   - Pull open roles by stack/location weekly
+   - Track vacancy duration (older = more pain = better pitch)
+   - Build demand heatmap: which skills are scarce in which cities
+   - Feed into Opportunity scoring
+
+5. Dev.to / Hashnode API
+   - Find developers who write about their stack
+   - Low followers + good content = Hidden Operator
+   - Extract: topics, follower count, last post date
+
+Each source needs:
+- Source tag in candidate profile (imported_from)
+- Confidence score based on data richness
+- Deduplication against existing candidates (by username/email)
+- Feed into existing Qualification Gate before hitting Feed
+
+
+Die wichtigste strategische Erkenntnis
+LinkedIn ist eine Falle für euch. Alle anderen Recruiter sind auf LinkedIn. Euer Edge entsteht durch die Quellen die andere nicht nutzen: Stack Overflow, HackerNews, Dev.to, GitHub tief, Malt. Dort sind die Dark Talent Kandidaten die ihr sucht — technisch stark, wenig sichtbar, erreichbar.
+Je mehr nicht-LinkedIn-Quellen ihr habt, desto größer euer Informationsvorsprung. Das ist der echte Moat.​​​​​​​​​​​​​​​​
