@@ -1,0 +1,1174 @@
+# DocIntel Ultra — KRASS Bulk Notebook (Colab + iPhone)
+**Ziel:** Bulk-Dumps (DOJ, Archive.org, Link-Listen) stabil downloaden → entpacken → indexieren (**SQLite + FTS5**) → Entities/Tags → sofort durchsuchen.
+
+**Learnings von eben (Fixes):**
+- `NameError: bulkq_list` kam, weil Bulk-Helper **nicht definiert** waren → jetzt **vor** UI definiert.
+- **Migrations-Zelle** (`migrate_bulk_queue`) macht alte DBs kompatibel.
+- **UI Guards** verhindern doppeltes Gradio-Launch in Colab.
+- **Resume-Downloads (Range)** damit große Bulks nicht ständig neu anfangen.
+- **Safe ZIP/TAR Extract** (kein Path Traversal).
+
+> Notebook ist modular (00–10). Für “perfekt” auf iPhone: starte nur die 3 UIs.  
+
+
+# 00 — Install (Colab)
+!pip -q install pymupdf tqdm networkx gradio nest_asyncio rapidfuzz requests beautifulsoup4 python-dateutil
+
+
+# 01 — Imports + Paths + Guards
+import os, re, json, time, sqlite3, hashlib, zipfile, tarfile, shutil
+from collections import defaultdict, Counter
+from urllib.parse import urlparse, urljoin, quote
+from email.utils import getaddresses
+
+import nest_asyncio
+nest_asyncio.apply()
+
+import fitz
+import networkx as nx
+from tqdm.auto import tqdm
+import requests
+from bs4 import BeautifulSoup
+import gradio as gr
+
+BASE    = "/content/docintel_ultra"
+STORE   = os.path.join(BASE, "store")
+IMPORTS = os.path.join(BASE, "imports")
+BULKDIR = os.path.join(BASE, "bulk_downloads")
+EXTRACT = os.path.join(BASE, "extract")
+DB_PATH = os.path.join(BASE, "index.sqlite")
+
+for p in [BASE, STORE, IMPORTS, BULKDIR, EXTRACT]:
+    os.makedirs(p, exist_ok=True)
+
+DOCINTEL_IMPORT_UI_RUNNING = False
+DOCINTEL_BULK_UI_RUNNING   = False
+DOCINTEL_MAIN_UI_RUNNING   = False
+
+print("BASE:", BASE)
+print("DB:", DB_PATH)
+
+
+# 02 — SQLite DB (Schema + Migrations)
+def _db():
+    con = sqlite3.connect(DB_PATH)
+    con.execute("PRAGMA journal_mode=WAL;")
+    con.execute("PRAGMA synchronous=NORMAL;")
+    return con
+
+def init_db(reset=False):
+    if reset and os.path.exists(DB_PATH):
+        os.remove(DB_PATH)
+
+    con = _db(); cur = con.cursor()
+    cur.executescript("""
+    CREATE TABLE IF NOT EXISTS documents(
+        id INTEGER PRIMARY KEY,
+        file TEXT,
+        sha1 TEXT UNIQUE,
+        kind TEXT,
+        pages INTEGER,
+        added_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS pages(
+        doc_id INTEGER,
+        page INTEGER,
+        text TEXT,
+        UNIQUE(doc_id,page)
+    );
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
+        text, doc_id UNINDEXED, page UNINDEXED
+    );
+
+    CREATE TABLE IF NOT EXISTS entities(
+        doc_id INTEGER,
+        page INTEGER,
+        name TEXT,
+        type TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS page_tags(
+        doc_id INTEGER,
+        page INTEGER,
+        tag TEXT,
+        score REAL
+    );
+
+    CREATE TABLE IF NOT EXISTS bulk_queue(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source TEXT,
+        url TEXT UNIQUE,
+        title TEXT,
+        kind TEXT DEFAULT 'unknown',
+        status TEXT DEFAULT 'queued',
+        local_path TEXT,
+        bytes INTEGER DEFAULT 0,
+        message TEXT,
+        meta_json TEXT,
+        added_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_pages_doc ON pages(doc_id);
+    CREATE INDEX IF NOT EXISTS idx_ent_doc   ON entities(doc_id);
+    CREATE INDEX IF NOT EXISTS idx_ent_name  ON entities(name);
+    CREATE INDEX IF NOT EXISTS idx_tags_doc  ON page_tags(doc_id);
+    CREATE INDEX IF NOT EXISTS idx_bulk_status ON bulk_queue(status);
+    """)
+    con.commit(); con.close()
+
+def migrate_bulk_queue():
+    con=_db(); cur=con.cursor()
+    cur.execute("CREATE TABLE IF NOT EXISTS bulk_queue(id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT UNIQUE)")
+    cols = {r[1] for r in cur.execute("PRAGMA table_info(bulk_queue)").fetchall()}
+
+    def addcol(sql): cur.execute(sql)
+
+    if "source"    not in cols: addcol("ALTER TABLE bulk_queue ADD COLUMN source TEXT")
+    if "title"     not in cols: addcol("ALTER TABLE bulk_queue ADD COLUMN title TEXT")
+    if "kind"      not in cols: addcol("ALTER TABLE bulk_queue ADD COLUMN kind TEXT DEFAULT 'unknown'")
+    if "status"    not in cols: addcol("ALTER TABLE bulk_queue ADD COLUMN status TEXT DEFAULT 'queued'")
+    if "local_path"not in cols: addcol("ALTER TABLE bulk_queue ADD COLUMN local_path TEXT")
+    if "bytes"     not in cols: addcol("ALTER TABLE bulk_queue ADD COLUMN bytes INTEGER DEFAULT 0")
+    if "message"   not in cols: addcol("ALTER TABLE bulk_queue ADD COLUMN message TEXT")
+    if "meta_json" not in cols: addcol("ALTER TABLE bulk_queue ADD COLUMN meta_json TEXT")
+    if "added_at"  not in cols: addcol("ALTER TABLE bulk_queue ADD COLUMN added_at TEXT DEFAULT CURRENT_TIMESTAMP")
+    if "updated_at"not in cols: addcol("ALTER TABLE bulk_queue ADD COLUMN updated_at TEXT DEFAULT CURRENT_TIMESTAMP")
+
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_bulk_status ON bulk_queue(status)")
+    con.commit(); con.close()
+
+def db_status():
+    con=_db(); cur=con.cursor()
+    d=cur.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+    p=cur.execute("SELECT COUNT(*) FROM pages").fetchone()[0]
+    e=cur.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
+    t=cur.execute("SELECT COUNT(*) FROM page_tags").fetchone()[0]
+    b=cur.execute("SELECT COUNT(*) FROM bulk_queue").fetchone()[0]
+    con.close()
+    return f"DB | docs={d} | pages={p} | entities={e} | tags={t} | bulkq={b}"
+
+init_db(reset=False)
+migrate_bulk_queue()
+print(db_status())
+
+
+# 03 — File utils
+def sha1_file(path):
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024*1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def store_copy(src_path):
+    fn = os.path.basename(src_path)
+    dst = os.path.join(STORE, fn)
+    if src_path != dst:
+        if (not os.path.exists(dst)) or (os.path.getsize(dst) != os.path.getsize(src_path)):
+            with open(src_path, "rb") as r, open(dst, "wb") as w:
+                for chunk in iter(lambda: r.read(1024*1024), b""):
+                    w.write(chunk)
+    return dst
+
+
+# 04 — Ingest (PDF/TXT) + incremental FTS (+ rebuild fallback)
+def ingest_pdf(dst, kind="pdf", fts_incremental=True):
+    s1 = sha1_file(dst)
+    con=_db(); cur=con.cursor()
+    row = cur.execute("SELECT id FROM documents WHERE sha1=?", (s1,)).fetchone()
+    if row:
+        con.close(); return row[0]
+
+    doc = fitz.open(dst)
+    pages_total = doc.page_count
+    fn = os.path.basename(dst)
+
+    cur.execute("INSERT INTO documents(file,sha1,kind,pages) VALUES(?,?,?,?)",
+                (fn, s1, kind, pages_total))
+    doc_id = cur.lastrowid
+
+    for i in tqdm(range(pages_total), desc=f"Ingest {fn}", leave=False):
+        text = doc[i].get_text("text") or ""
+        page = i+1
+        cur.execute("INSERT OR IGNORE INTO pages(doc_id,page,text) VALUES(?,?,?)", (doc_id,page,text))
+        if fts_incremental:
+            cur.execute("INSERT INTO pages_fts(text,doc_id,page) VALUES(?,?,?)", (text, doc_id, page))
+
+    con.commit(); con.close()
+    return doc_id
+
+def ingest_txt(dst, kind="txt", fts_incremental=True):
+    s1 = sha1_file(dst)
+    con=_db(); cur=con.cursor()
+    row = cur.execute("SELECT id FROM documents WHERE sha1=?", (s1,)).fetchone()
+    if row:
+        con.close(); return row[0]
+
+    fn = os.path.basename(dst)
+    text = open(dst, "r", encoding="utf-8", errors="ignore").read()
+
+    cur.execute("INSERT INTO documents(file,sha1,kind,pages) VALUES(?,?,?,?)",
+                (fn, s1, kind, 1))
+    doc_id = cur.lastrowid
+    cur.execute("INSERT OR IGNORE INTO pages(doc_id,page,text) VALUES(?,?,?)", (doc_id,1,text))
+    if fts_incremental:
+        cur.execute("INSERT INTO pages_fts(text,doc_id,page) VALUES(?,?,?)", (text, doc_id, 1))
+    con.commit(); con.close()
+    return doc_id
+
+def ingest_any(path_on_disk, fts_incremental=True):
+    if not path_on_disk or not os.path.exists(path_on_disk):
+        raise ValueError(f"Missing file: {path_on_disk}")
+
+    dst = store_copy(path_on_disk)
+    ext = os.path.splitext(dst)[1].lower()
+
+    if ext == ".pdf":
+        return ingest_pdf(dst, fts_incremental=fts_incremental)
+    if ext == ".txt":
+        return ingest_txt(dst, fts_incremental=fts_incremental)
+
+    raise ValueError("Only .pdf and .txt supported here. (ZIP/TAR handled elsewhere)")
+
+def rebuild_fts(chunk=800):
+    con=_db(); cur=con.cursor()
+    cur.execute("DELETE FROM pages_fts")
+    con.commit()
+
+    total = cur.execute("SELECT COUNT(*) FROM pages").fetchone()[0]
+    off=0
+    pbar=tqdm(total=total, desc="FTS rebuild", leave=False)
+    while True:
+        rows = cur.execute(
+            "SELECT doc_id,page,text FROM pages ORDER BY doc_id,page LIMIT ? OFFSET ?",
+            (int(chunk), int(off))
+        ).fetchall()
+        if not rows: break
+        cur.executemany(
+            "INSERT INTO pages_fts(text,doc_id,page) VALUES(?,?,?)",
+            [(r[2] or "", r[0], r[1]) for r in rows]
+        )
+        con.commit()
+        off += len(rows)
+        pbar.update(len(rows))
+    pbar.close()
+    con.close()
+
+print("✅ Ingest ready.")
+
+
+# 05 — Entities + Tags (fast heuristics)
+HONORIFICS = {"mr","mrs","ms","miss","dr","prof","sir","madam","lady","lord"}
+BUSINESS_WORDS = set("""
+inc llc ltd limited corporation corp company co group holdings capital bank university foundation institute
+department press publishing media services service management
+""".split())
+
+HDR_LINE_RE  = re.compile(r"(?im)^\s*(From|To|Cc|Bcc|Reply-To|Sent|Date|Subject)\s*:?\s*(.{0,420})\s*$")
+NAME_CAND_RE = re.compile(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3}\b")
+ORG_RE       = re.compile(r"\b([A-Z][A-Za-z&\.\-]+(?:\s+[A-Z][A-Za-z&\.\-]+){0,6})\s+(Inc|LLC|Ltd|Limited|Corporation|Corp|Company|Co|Group|Holdings|Capital|Bank|University|Foundation|Institute|Department|Press|Publishing|Media)\b")
+
+KNOWN_PLACES = {
+    "New York","Palm Beach","Little St James","Little Saint James","St Thomas","St. Thomas",
+    "US Virgin Islands","United States Virgin Islands","Manhattan","Florida","Paris","London",
+    "Washington","Washington DC","Washington D.C.","Virgin Islands","Long Island","Miami","New Mexico"
+}
+
+CLUSTERS = {
+ "LEGAL_COURT": ["court","complaint","motion","deposition","affidavit","judge","civil action","case no"],
+ "TRAFFICKING": ["trafficking","minor","underage","victim","abuse","sexual","massage"],
+ "AVIATION": ["flight","aircraft","pilot","tail number","manifest","jet"],
+ "ISLANDS_USVI": ["little st james","st. james","st thomas","virgin islands","usvi","caribbean"],
+ "NYC": ["manhattan","new york","park avenue","upper east side","nyc"],
+ "PALM_BEACH": ["palm beach","west palm","miami","florida"],
+ "BANKING": ["bank","wire","transfer","account","swift","payment"],
+ "MEDIA": ["press","publishing","media","reporter","editor","cnn","bbc","new york times"],
+ "INTEL_GENERIC": ["intelligence","asset","handler","informant","compromise","blackmail"],
+}
+
+def _norm(s):
+    s = (s or "").strip().strip('"').strip("'")
+    s = re.sub(r"<[^>]+>", "", s).strip()
+    s = re.sub(r"[\(\)\[\]\{\}]", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    parts = s.split()
+    while parts and parts[0].lower().rstrip(".") in HONORIFICS:
+        parts = parts[1:]
+    s = " ".join(parts).strip()
+    if "," in s and s.count(",") == 1:
+        a,b = [x.strip() for x in s.split(",",1)]
+        if a and b:
+            s = f"{b} {a}"
+    if s and s == s.upper():
+        s = s.title()
+    return re.sub(r"\s+", " ", s).strip()
+
+def _valid_person(name):
+    if not name or len(name) < 4 or len(name) > 70: return False
+    if any(c.isdigit() for c in name): return False
+    if "@" in name: return False
+    parts = name.split()
+    if len(parts) < 2 or len(parts) > 4: return False
+    if parts[-1].lower().strip(".") in BUSINESS_WORDS: return False
+    junk = {"Plaintiff","Defendant","Exhibit","Attachment","Page","Notice","Order","Invoice","Receipt"}
+    if any(p in junk for p in parts): return False
+    return True
+
+def extract_people(text):
+    hits=set()
+    if not text: return hits
+    for m in HDR_LINE_RE.finditer(text):
+        span = (m.group(2) or "").split("\n")[0].replace(";", ",")
+        for nm,_ in getaddresses([span]):
+            nm=_norm(nm)
+            if _valid_person(nm):
+                hits.add(nm)
+    if ("From" in text) or ("To:" in text) or ("Sent:" in text):
+        for nm in NAME_CAND_RE.findall(text[:9000]):
+            nm=_norm(nm)
+            if _valid_person(nm):
+                hits.add(nm)
+    return hits
+
+def extract_orgs(text):
+    orgs=set()
+    if not text: return orgs
+    for m in ORG_RE.finditer(text):
+        s=_norm(m.group(0))
+        if 4 <= len(s) <= 90:
+            orgs.add(s)
+    return orgs
+
+def extract_places(text):
+    places=set()
+    if not text: return places
+    for p in KNOWN_PLACES:
+        if p in text:
+            places.add(p)
+    return places
+
+def tag_page(text):
+    t=(text or "").lower()
+    out=[]
+    for tag,kws in CLUSTERS.items():
+        hit=sum(1 for kw in kws if kw in t)
+        if hit:
+            out.append((tag, min(1.0, 0.2 + 0.2*hit)))
+    out.sort(key=lambda x:x[1], reverse=True)
+    return out
+
+def build_entities_and_tags(doc_id, top_tags=8):
+    con=_db(); cur=con.cursor()
+    cur.execute("DELETE FROM entities WHERE doc_id=?", (doc_id,))
+    cur.execute("DELETE FROM page_tags WHERE doc_id=?", (doc_id,))
+
+    rows = cur.execute("SELECT page,text FROM pages WHERE doc_id=? ORDER BY page", (doc_id,)).fetchall()
+    for page,text in tqdm(rows, desc=f"Entities+Tags doc={doc_id}", leave=False):
+        text=text or ""
+        for n in extract_people(text): cur.execute("INSERT INTO entities VALUES(?,?,?,?)", (doc_id,page,n,"person"))
+        for n in extract_orgs(text):   cur.execute("INSERT INTO entities VALUES(?,?,?,?)", (doc_id,page,n,"org"))
+        for n in extract_places(text): cur.execute("INSERT INTO entities VALUES(?,?,?,?)", (doc_id,page,n,"place"))
+        for tag,score in tag_page(text)[:top_tags]:
+            cur.execute("INSERT INTO page_tags VALUES(?,?,?,?)", (doc_id,page,tag,float(score)))
+
+    con.commit(); con.close()
+
+print("✅ Entities/Tags ready.")
+
+
+# 06 — Search + Graph
+def search(q, limit=20):
+    q=(q or "").strip()
+    if not q: return "Empty query."
+    con=_db(); cur=con.cursor()
+    rows = cur.execute("""
+      SELECT d.file, p.page, snippet(pages_fts,0,'>>','<<','...',18)
+      FROM pages_fts
+      JOIN documents d ON d.id = pages_fts.doc_id
+      JOIN pages p ON p.doc_id=d.id AND p.page=pages_fts.page
+      WHERE pages_fts MATCH ?
+      LIMIT ?
+    """,(q,int(limit))).fetchall()
+    con.close()
+    if not rows: return "No results."
+    return "\n\n".join([f"{fn} | page {pg}\n{snip}" for fn,pg,snip in rows])
+
+def graph_top(doc_id, entity_type="person", min_pages=3, top=25):
+    con=_db(); cur=con.cursor()
+    rows = cur.execute("SELECT page,name FROM entities WHERE doc_id=? AND type=?", (doc_id,entity_type)).fetchall()
+    con.close()
+
+    page_ents=defaultdict(set)
+    for p,n in rows:
+        page_ents[p].add(n)
+
+    support=Counter()
+    for ents in page_ents.values():
+        for n in ents: support[n]+=1
+
+    G=nx.Graph()
+    for ents in page_ents.values():
+        ents=list(ents)
+        for i in range(len(ents)):
+            for j in range(i+1,len(ents)):
+                a,b=ents[i],ents[j]
+                if G.has_edge(a,b):
+                    G[a][b]["weight"] += 1
+                else:
+                    G.add_edge(a,b, weight=1)
+
+    wdeg={n: sum(attr.get("weight",1) for _,_,attr in G.edges(n, data=True)) for n in G.nodes()}
+    ranked=sorted(G.nodes(), key=lambda n:(support[n],wdeg[n]), reverse=True)
+
+    lines=[f"Graph[{entity_type}] nodes={G.number_of_nodes()} edges={G.number_of_edges()} | min_pages={min_pages}"]
+    shown=0
+    for n in ranked:
+        if support[n] >= min_pages:
+            lines.append(f"pages={support[n]:03d} | wdeg={wdeg[n]:04d} | {n}")
+            shown += 1
+            if shown >= top: break
+    return "\n".join(lines)
+
+print("✅ Search/Graph ready.")
+
+
+# 07 — Import UI (Upload + URL) with SAFE ZIP + Resume downloads
+def safe_path_from_gradio_file(f):
+    p = getattr(f, "name", None)
+    if not p and isinstance(f, dict):
+        p = f.get("name") or f.get("path")
+    if not p:
+        p = str(f)
+    if p and not os.path.exists(p):
+        p2 = os.path.join("/content", os.path.basename(p))
+        if os.path.exists(p2): p = p2
+    return p
+
+def download_resume(url, out_dir=IMPORTS, timeout=120):
+    url=(url or "").strip()
+    if not url: raise ValueError("Empty URL")
+    fn=os.path.basename(urlparse(url).path) or "download.bin"
+    fn=re.sub(r"[^A-Za-z0-9._-]+","_",fn)[:180]
+    out=os.path.join(out_dir, fn)
+
+    existing = os.path.getsize(out) if os.path.exists(out) else 0
+    headers = {}
+    if existing > 0:
+        headers["Range"] = f"bytes={existing}-"
+
+    with requests.get(url, stream=True, timeout=timeout, headers=headers) as r:
+        if r.status_code == 200 and existing > 0:
+            existing = 0
+        r.raise_for_status()
+        mode = "ab" if existing > 0 and r.status_code == 206 else "wb"
+        with open(out, mode) as f:
+            for chunk in r.iter_content(chunk_size=1024*1024):
+                if chunk: f.write(chunk)
+    return out
+
+def extract_zip_safe(zip_path, out_root=EXTRACT):
+    base = os.path.splitext(os.path.basename(zip_path))[0]
+    out_dir = os.path.join(out_root, f"zip_{base}")
+    os.makedirs(out_dir, exist_ok=True)
+
+    files=[]
+    with zipfile.ZipFile(zip_path,"r") as z:
+        for info in z.infolist():
+            safe_name = os.path.basename(info.filename)
+            if not safe_name:
+                continue
+            if not safe_name.lower().endswith((".pdf",".txt")):
+                continue
+            dst = os.path.join(out_dir, safe_name)
+            with z.open(info) as src, open(dst, "wb") as w:
+                shutil.copyfileobj(src, w)
+            files.append(dst)
+    return files
+
+def index_paths(paths):
+    msgs=[]
+    last=None
+    for p in paths:
+        try:
+            if p.lower().endswith(".zip"):
+                ex=extract_zip_safe(p)
+                msgs.append(f"📦 ZIP extracted: {os.path.basename(p)} → {len(ex)} files")
+                for fp in ex:
+                    did=ingest_any(fp, fts_incremental=True)
+                    build_entities_and_tags(did)
+                    last=did
+            else:
+                did=ingest_any(p, fts_incremental=True)
+                build_entities_and_tags(did)
+                last=did
+            msgs.append(f"✅ Indexed: {os.path.basename(p)}")
+        except Exception as e:
+            msgs.append(f"❌ {os.path.basename(p)}: {e}")
+    return "\n".join(msgs) + "\n\n" + db_status(), str(last or "")
+
+def ui_import(files, url):
+    paths=[]
+    for f in (files or []):
+        p=safe_path_from_gradio_file(f)
+        if p and os.path.exists(p): paths.append(p)
+    if url and url.strip():
+        try:
+            paths.append(download_resume(url.strip(), out_dir=IMPORTS))
+        except Exception as e:
+            return f"❌ URL download failed: {e}\n\n{db_status()}", ""
+    if not paths:
+        return "No inputs.\n" + db_status(), ""
+    return index_paths(paths)
+
+def launch_import_ui():
+    global DOCINTEL_IMPORT_UI_RUNNING
+    if DOCINTEL_IMPORT_UI_RUNNING:
+        print("ℹ️ Import UI already running.")
+        return
+    DOCINTEL_IMPORT_UI_RUNNING=True
+
+    with gr.Blocks(title="DocIntel Ultra — Import") as app:
+        gr.Markdown("## 📥 Import (PDF/TXT/ZIP) + Direct URL\nSafe ZIP extract + resume downloads + incremental FTS.")
+        files = gr.Files(file_types=[".pdf",".txt",".zip"], label="Upload files")
+        url = gr.Textbox(label="Direct URL (optional)", placeholder="https://...pdf | https://...zip")
+
+        b = gr.Button("Import + Index", variant="primary")
+        out = gr.Textbox(lines=14, label="Log")
+        last = gr.Textbox(lines=1, label="Last doc_id")
+
+        b.click(ui_import, [files, url], [out, last])
+
+    app.queue()
+    app.launch(share=True, debug=False, prevent_thread_lock=True)
+
+print("➡️ Run: launch_import_ui()")
+
+
+# 08 — Bulk Queue Helpers (THIS is what fixed your error)
+ALLOWED_BULK_EXT = {".zip",".pdf",".txt",".tar",".gz",".tgz",".tar.gz",".mbox",".eml",".7z",".json",".csv",".tsv"}
+
+def guess_kind(url: str):
+    p = (urlparse(url).path or "").lower()
+    for ext in [".tar.gz",".tgz",".zip",".pdf",".txt",".mbox",".eml",".tar",".gz",".7z",".json",".csv",".tsv"]:
+        if p.endswith(ext):
+            return ext.lstrip(".")
+    return "unknown"
+
+def bulkq_add(items):
+    con=_db(); cur=con.cursor()
+    n=0
+    for it in (items or []):
+        url = (it.get("url") or "").strip()
+        if not url:
+            continue
+        try:
+            cur.execute("""
+              INSERT OR IGNORE INTO bulk_queue(source,url,title,kind,status,local_path,bytes,message,meta_json,added_at,updated_at)
+              VALUES(?,?,?,?, 'queued', NULL, ?, NULL, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """, (
+                it.get("source",""),
+                url,
+                (it.get("title") or url)[:600],
+                it.get("kind") or guess_kind(url),
+                int(it.get("bytes") or 0),
+                json.dumps(it.get("meta") or {}, ensure_ascii=False)
+            ))
+            if cur.rowcount:
+                n += 1
+        except:
+            pass
+    con.commit(); con.close()
+    return n
+
+def bulkq_list(limit=50, status=None):
+    con=_db(); cur=con.cursor()
+    if status:
+        rows = cur.execute("""
+          SELECT id,source,kind,status,substr(title,1,90),COALESCE(bytes,0),COALESCE(local_path,''),COALESCE(message,''),url
+          FROM bulk_queue
+          WHERE status=?
+          ORDER BY id DESC
+          LIMIT ?
+        """, (status, int(limit))).fetchall()
+    else:
+        rows = cur.execute("""
+          SELECT id,source,kind,status,substr(title,1,90),COALESCE(bytes,0),COALESCE(local_path,''),COALESCE(message,''),url
+          FROM bulk_queue
+          ORDER BY id DESC
+          LIMIT ?
+        """, (int(limit),)).fetchall()
+    con.close()
+    return rows
+
+def bulkq_set(qid, status, local_path=None, bytes_=None, message=None):
+    con=_db(); cur=con.cursor()
+    cur.execute("""
+      UPDATE bulk_queue
+      SET status=?,
+          local_path=COALESCE(?, local_path),
+          bytes=COALESCE(?, bytes),
+          message=COALESCE(?, message),
+          updated_at=CURRENT_TIMESTAMP
+      WHERE id=?
+    """, (status, local_path, bytes_, message, int(qid)))
+    con.commit(); con.close()
+
+def bulkq_next():
+    con=_db(); cur=con.cursor()
+    row = cur.execute("""
+      SELECT id,url,title,kind FROM bulk_queue
+      WHERE status='queued'
+      ORDER BY id ASC
+      LIMIT 1
+    """).fetchone()
+    con.close()
+    return row
+
+print("✅ bulk helpers ready. preview:", bulkq_list(5))
+
+
+# 09 — Providers + Runner (download → extract → ingest)
+def provider_doj_dataset(dataset_url: str):
+    html = requests.get(dataset_url, timeout=60).text
+    soup = BeautifulSoup(html, "html.parser")
+    links=set()
+    for a in soup.select("a[href]"):
+        href=(a.get("href") or "").strip()
+        if href.lower().endswith(".pdf"):
+            url = href if href.startswith("http") else ("https://www.justice.gov" + href)
+            links.add(url)
+    return [{
+        "source":"DOJ",
+        "url":u,
+        "title":os.path.basename(urlparse(u).path),
+        "kind":"pdf",
+        "meta":{"dataset_page": dataset_url}
+    } for u in sorted(links)]
+
+def provider_archive_org(query, max_items=25, rows=50):
+    js = requests.get("https://archive.org/advancedsearch.php", params={
+        "q": query,
+        "fl[]":["identifier","title","mediatype"],
+        "rows": int(rows),
+        "page": 1,
+        "output":"json"
+    }, timeout=60).json()
+
+    out=[]
+    docs = (js.get("response") or {}).get("docs") or []
+    for d in docs[:max_items]:
+        ident = d.get("identifier")
+        if not ident:
+            continue
+        meta = requests.get(f"https://archive.org/metadata/{ident}", timeout=60).json()
+        title = meta.get("metadata",{}).get("title") or ident
+        for f in (meta.get("files") or []):
+            name = f.get("name","")
+            if not name:
+                continue
+            ext = os.path.splitext(name.lower())[1]
+            if ext not in ALLOWED_BULK_EXT:
+                continue
+            url = f"https://archive.org/download/{ident}/{quote(name)}"
+            out.append({
+                "source":"Archive.org",
+                "url": url,
+                "title": f"{title} | {name}",
+                "kind": ext.lstrip("."),
+                "bytes": int(f.get("size") or 0),
+                "meta": {"identifier": ident, "file": name}
+            })
+    return out
+
+def extract_zip_safe_only_pdf_txt(zip_path, out_root=EXTRACT):
+    base = os.path.splitext(os.path.basename(zip_path))[0]
+    out_dir = os.path.join(out_root, f"zip_{base}")
+    os.makedirs(out_dir, exist_ok=True)
+    files=[]
+    with zipfile.ZipFile(zip_path,"r") as z:
+        for info in z.infolist():
+            safe_name = os.path.basename(info.filename)
+            if not safe_name:
+                continue
+            if not safe_name.lower().endswith((".pdf",".txt")):
+                continue
+            dst = os.path.join(out_dir, safe_name)
+            with z.open(info) as src, open(dst, "wb") as w:
+                shutil.copyfileobj(src, w)
+            files.append(dst)
+    return files
+
+def extract_tar_safe_only_pdf_txt(tar_path, out_root=EXTRACT):
+    out_dir = os.path.join(out_root, f"tar_{os.path.basename(tar_path)}".replace(".", "_"))
+    os.makedirs(out_dir, exist_ok=True)
+    files=[]
+    with tarfile.open(tar_path, "r:*") as t:
+        for m in t.getmembers():
+            if not m.isfile():
+                continue
+            safe_name = os.path.basename(m.name)
+            if not safe_name:
+                continue
+            if not safe_name.lower().endswith((".pdf",".txt")):
+                continue
+            dst = os.path.join(out_dir, safe_name)
+            f = t.extractfile(m)
+            if not f:
+                continue
+            with open(dst, "wb") as w:
+                shutil.copyfileobj(f, w)
+            files.append(dst)
+    return files
+
+def ingest_bulk_file(path):
+    p = path.lower()
+    doc_ids=[]
+    if p.endswith(".pdf") or p.endswith(".txt"):
+        did = ingest_any(path, fts_incremental=True)
+        build_entities_and_tags(did)
+        doc_ids.append(did)
+        return doc_ids
+    if p.endswith(".zip"):
+        for fp in extract_zip_safe_only_pdf_txt(path):
+            did = ingest_any(fp, fts_incremental=True)
+            build_entities_and_tags(did)
+            doc_ids.append(did)
+        return doc_ids
+    if p.endswith(".tar") or p.endswith(".tgz") or p.endswith(".tar.gz") or p.endswith(".gz"):
+        for fp in extract_tar_safe_only_pdf_txt(path):
+            did = ingest_any(fp, fts_incremental=True)
+            build_entities_and_tags(did)
+            doc_ids.append(did)
+        return doc_ids
+    return doc_ids
+
+def run_bulk_once():
+    row = bulkq_next()
+    if not row:
+        return "Queue empty."
+    qid, url, title, kind = row
+    try:
+        bulkq_set(qid, "downloading", message="downloading")
+        local = download_resume(url, out_dir=BULKDIR)
+        bulkq_set(qid, "downloaded", local_path=local, bytes_=os.path.getsize(local), message="downloaded")
+
+        bulkq_set(qid, "ingesting", message="extracting/ingesting")
+        doc_ids = ingest_bulk_file(local)
+
+        if doc_ids:
+            bulkq_set(qid, "done", message=f"done | ingested={len(doc_ids)}")
+            return f"✅ done: {title}\nlocal={local}\ningested={doc_ids}\n{db_status()}"
+        else:
+            bulkq_set(qid, "skip", message="no supported payload")
+            return f"⚠️ skipped: {title}\n{db_status()}"
+
+    except Exception as e:
+        bulkq_set(qid, "error", message=str(e)[:300])
+        return f"❌ error: {title}\n{e}\n{db_status()}"
+
+
+# 10 — Bulk UI + Main UI (CLEAN + SAFE)
+
+def launch_bulk_ui():
+    global DOCINTEL_BULK_UI_RUNNING
+    if DOCINTEL_BULK_UI_RUNNING:
+        print("ℹ️ Bulk UI already running.")
+        return
+    DOCINTEL_BULK_UI_RUNNING = True
+
+    # ---------- Helpers inside UI ----------
+
+    def bulk_items_from_url_list(text):
+        urls = [u.strip() for u in (text or "").splitlines() if u.strip()]
+        items = []
+        for u in urls:
+            items.append({
+                "source": "URL",
+                "url": u,
+                "title": os.path.basename(urlparse(u).path) or u,
+                "kind": guess_kind(u),
+                "meta": {}
+            })
+        return items
+
+    def ui_add_archive(q, max_items):
+        items = provider_archive_org(q, max_items=int(max_items))
+        added = bulkq_add(items)
+        return f"Archive found={len(items)} added={added}\n{db_status()}", bulkq_list(50)
+
+    def ui_add_doj(dataset_url):
+        items = provider_doj_dataset(dataset_url.strip())
+        added = bulkq_add(items)
+        return f"DOJ parsed={len(items)} added={added}\n{db_status()}", bulkq_list(50)
+
+    def ui_add_urls(text):
+        if not text:
+            return f"No URLs.\n{db_status()}", bulkq_list(50)
+
+        items = bulk_items_from_url_list(text)
+        if not items:
+            return f"No valid URLs detected.\n{db_status()}", bulkq_list(50)
+
+        added = bulkq_add(items)
+        return f"URLs added={added}\n{db_status()}", bulkq_list(50)
+
+    def ui_run_one():
+        result = run_bulk_once()
+        return result, bulkq_list(50)
+
+    # ---------- UI ----------
+
+    with gr.Blocks(title="DocIntel Ultra — Bulk") as app:
+        gr.Markdown("## 📦 Bulk Queue (Archive.org + DOJ + URL list)")
+
+        with gr.Row():
+            with gr.Column(scale=1, min_width=320):
+
+                q = gr.Textbox(
+                    value='(epstein OR jeevacation OR "epstein files") AND mediatype:(texts OR data)',
+                    label="Archive.org query"
+                )
+
+                max_items = gr.Slider(5, 120, value=25, step=5, label="Max items")
+                b1 = gr.Button("Find + Add from Archive.org", variant="primary")
+
+                dataset_url = gr.Textbox(
+                    label="DOJ dataset listing page URL",
+                    placeholder="https://www.justice.gov/epstein/...files"
+                )
+                b2 = gr.Button("Parse + Add DOJ PDFs", variant="secondary")
+
+                url_list = gr.Textbox(
+                    label="Paste bulk URLs (one per line)",
+                    placeholder="https://...zip\nhttps://...pdf\n..."
+                )
+                b3 = gr.Button("Add URL list to queue", variant="secondary")
+
+                run = gr.Button("Run next queue item", variant="primary")
+
+            with gr.Column(scale=2):
+                status = gr.Textbox(lines=7, label="Status")
+
+                table = gr.Dataframe(
+                    headers=["id","source","kind","status","title","bytes","local_path","message","url"],
+                    interactive=False,
+                    row_count=12,
+                    label="Queue"
+                )
+
+        b1.click(ui_add_archive, [q, max_items], [status, table])
+        b2.click(ui_add_doj, [dataset_url], [status, table])
+        b3.click(ui_add_urls, [url_list], [status, table])
+        run.click(ui_run_one, [], [status, table])
+
+    app.queue()
+    app.launch(share=True, debug=False, prevent_thread_lock=True)
+
+
+def launch_main_ui():
+    global DOCINTEL_MAIN_UI_RUNNING
+    if DOCINTEL_MAIN_UI_RUNNING:
+        print("ℹ️ Main UI already running.")
+        return
+    DOCINTEL_MAIN_UI_RUNNING = True
+
+    def ui_search(q, limit):
+        return search(q, int(limit))
+
+    def ui_graph(doc_id, etype, min_pages, top):
+        if not doc_id:
+            return "No doc_id"
+        return graph_top(int(doc_id), entity_type=etype,
+                         min_pages=int(min_pages), top=int(top))
+
+    with gr.Blocks(title="DocIntel Ultra — Search") as app:
+        gr.Markdown("## 🔎 DocIntel Ultra — Search + Graph")
+
+        with gr.Row():
+            q = gr.Textbox(
+                label="Query (FTS5)",
+                placeholder='Epstein OR Maxwell | "Little St James" | flight'
+            )
+            limit = gr.Slider(5, 50, value=20, step=1, label="Limit")
+
+        b = gr.Button("Search", variant="primary")
+        out = gr.Textbox(lines=18, label="Results")
+
+        b.click(ui_search, [q, limit], [out])
+
+        gr.Markdown("### Graph summary (per doc_id)")
+
+        with gr.Row():
+            doc_id = gr.Textbox(label="doc_id")
+            etype = gr.Radio(["person","org","place"], value="person", label="Entity type")
+            min_pages = gr.Slider(1, 20, value=3, step=1, label="Min pages")
+            top = gr.Slider(5, 100, value=25, step=5, label="Top")
+
+        bg = gr.Button("Build graph", variant="secondary")
+        gout = gr.Textbox(lines=16, label="Graph")
+
+        bg.click(ui_graph, [doc_id, etype, min_pages, top], [gout])
+
+    app.queue()
+    app.launch(share=True, debug=False, prevent_thread_lock=True)
+
+
+print("➡️ Run: launch_bulk_ui()")
+print("➡️ Run: launch_main_ui()")
+
+# ==========================
+# DocIntel Ultra — PATCH CELL (FTS/ZIP/TAR/BULK/RETRIES/ROADMAP)
+# Paste this cell at the END of your notebook.
+# ==========================
+
+import os, time, json, hashlib, zipfile, tarfile, shutil
+from urllib.parse import urlparse
+
+# ---------- 1) FTS5: prevent duplicates (delete doc rows before incremental insert) + optimize ----------
+
+def fts_delete_doc(doc_id: int):
+    con=_db(); cur=con.cursor()
+    cur.execute("DELETE FROM pages_fts WHERE doc_id=?", (int(doc_id),))
+    con.commit(); con.close()
+
+def fts_optimize():
+    # Optional: keeps FTS faster after many inserts
+    try:
+        con=_db(); cur=con.cursor()
+        cur.execute("INSERT INTO pages_fts(pages_fts) VALUES('optimize')")
+        con.commit(); con.close()
+    except Exception:
+        pass
+
+
+# Patch ingest_pdf / ingest_txt to always clear doc_id rows in FTS before incremental insert
+# (safe on re-runs / resume)
+_old_ingest_pdf = ingest_pdf
+_old_ingest_txt = ingest_txt
+
+def ingest_pdf(dst, kind="pdf", fts_incremental=True):
+    s1 = sha1_file(dst)
+    con=_db(); cur=con.cursor()
+    row = cur.execute("SELECT id FROM documents WHERE sha1=?", (s1,)).fetchone()
+    if row:
+        con.close()
+        return row[0]
+
+    doc = fitz.open(dst)
+    pages_total = doc.page_count
+    fn = os.path.basename(dst)
+
+    cur.execute("INSERT INTO documents(file,sha1,kind,pages) VALUES(?,?,?,?)",
+                (fn, s1, kind, pages_total))
+    doc_id = cur.lastrowid
+
+    # IMPORTANT: avoid duplicated hits in FTS on any rerun
+    if fts_incremental:
+        # delete any accidental older FTS rows for this doc_id
+        cur.execute("DELETE FROM pages_fts WHERE doc_id=?", (int(doc_id),))
+
+    for i in tqdm(range(pages_total), desc=f"Ingest {fn}", leave=False):
+        text = doc[i].get_text("text") or ""
+        page = i+1
+        cur.execute("INSERT OR IGNORE INTO pages(doc_id,page,text) VALUES(?,?,?)", (doc_id,page,text))
+        if fts_incremental:
+            cur.execute("INSERT INTO pages_fts(text,doc_id,page) VALUES(?,?,?)", (text, doc_id, page))
+
+    con.commit(); con.close()
+    return doc_id
+
+def ingest_txt(dst, kind="txt", fts_incremental=True):
+    s1 = sha1_file(dst)
+    con=_db(); cur=con.cursor()
+    row = cur.execute("SELECT id FROM documents WHERE sha1=?", (s1,)).fetchone()
+    if row:
+        con.close()
+        return row[0]
+
+    fn = os.path.basename(dst)
+    text = open(dst, "r", encoding="utf-8", errors="ignore").read()
+
+    cur.execute("INSERT INTO documents(file,sha1,kind,pages) VALUES(?,?,?,?)",
+                (fn, s1, kind, 1))
+    doc_id = cur.lastrowid
+
+    if fts_incremental:
+        cur.execute("DELETE FROM pages_fts WHERE doc_id=?", (int(doc_id),))
+
+    cur.execute("INSERT OR IGNORE INTO pages(doc_id,page,text) VALUES(?,?,?)", (doc_id,1,text))
+    if fts_incremental:
+        cur.execute("INSERT INTO pages_fts(text,doc_id,page) VALUES(?,?,?)", (text, doc_id, 1))
+
+    con.commit(); con.close()
+    return doc_id
+
+
+# ---------- 2) ZIP safe extract: avoid overwrites by unique filenames ----------
+
+def _uniq_name_from_zip(info):
+    # unique per entry, stable across runs
+    h = hashlib.sha1((info.filename + "|" + str(info.file_size)).encode("utf-8","ignore")).hexdigest()[:10]
+    base = os.path.basename(info.filename)
+    root, ext = os.path.splitext(base)
+    root = re.sub(r"[^A-Za-z0-9._-]+","_",root)[:80] or "file"
+    return f"{root}__{h}{ext}"
+
+def extract_zip_safe_only_pdf_txt(zip_path, out_root=EXTRACT):
+    base = os.path.splitext(os.path.basename(zip_path))[0]
+    out_dir = os.path.join(out_root, f"zip_{base}")
+    os.makedirs(out_dir, exist_ok=True)
+
+    files=[]
+    with zipfile.ZipFile(zip_path,"r") as z:
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            ext = os.path.splitext(info.filename.lower())[1]
+            if ext not in (".pdf",".txt"):
+                continue
+            safe_name = _uniq_name_from_zip(info)
+            dst = os.path.join(out_dir, safe_name)
+            with z.open(info) as src, open(dst, "wb") as w:
+                shutil.copyfileobj(src, w)
+            files.append(dst)
+    return files
+
+
+# ---------- 3) TAR handling: only tar/tgz/tar.gz, NOT plain .gz ----------
+
+def extract_tar_safe_only_pdf_txt(tar_path, out_root=EXTRACT):
+    out_dir = os.path.join(out_root, f"tar_{os.path.basename(tar_path)}".replace(".", "_"))
+    os.makedirs(out_dir, exist_ok=True)
+    files=[]
+    with tarfile.open(tar_path, "r:*") as t:
+        for m in t.getmembers():
+            if not m.isfile():
+                continue
+            safe_name = os.path.basename(m.name)
+            if not safe_name:
+                continue
+            ext = os.path.splitext(safe_name.lower())[1]
+            if ext not in (".pdf",".txt"):
+                continue
+            dst = os.path.join(out_dir, safe_name)
+            f = t.extractfile(m)
+            if not f:
+                continue
+            with open(dst, "wb") as w:
+                shutil.copyfileobj(f, w)
+            files.append(dst)
+    return files
+
+
+# ---------- 4) Download resume: add retries + backoff ----------
+
+def _download_resume_once(url, out_dir=IMPORTS, timeout=120):
+    url=(url or "").strip()
+    if not url:
+        raise ValueError("Empty URL")
+
+    fn=os.path.basename(urlparse(url).path) or "download.bin"
+    fn=re.sub(r"[^A-Za-z0-9._-]+","_",fn)[:180]
+    out=os.path.join(out_dir, fn)
+
+    existing = os.path.getsize(out) if os.path.exists(out) else 0
+    headers = {}
+    if existing > 0:
+        headers["Range"] = f"bytes={existing}-"
+
+    with requests.get(url, stream=True, timeout=timeout, headers=headers) as r:
+        # if server ignores Range and returns full file, restart
+        if r.status_code == 200 and existing > 0:
+            existing = 0
+        r.raise_for_status()
+        mode = "ab" if existing > 0 and r.status_code == 206 else "wb"
+        with open(out, mode) as f:
+            for chunk in r.iter_content(chunk_size=1024*1024):
+                if chunk:
+                    f.write(chunk)
+    return out
+
+def download_resume(url, out_dir=IMPORTS, timeout=120, retries=3):
+    last_err=None
+    for k in range(int(retries)):
+        try:
+            return _download_resume_once(url, out_dir=out_dir, timeout=timeout)
+        except Exception as e:
+            last_err=e
+            time.sleep(2*(k+1))  # backoff
+    raise last_err
+
+
+# ---------- 5) Bulk URL filtering + safer ingest_bulk_file ----------
+
+ALLOWED_BULK_EXT = {".zip",".pdf",".txt",".tar",".tgz",".tar.gz",".mbox",".eml",".7z",".json",".csv",".tsv"}
+
+def _url_has_allowed_ext(u: str) -> bool:
+    p=(urlparse(u).path or "").lower()
+    if p.endswith(".tar.gz"):
+        return True
+    ext=os.path.splitext(p)[1]
+    return ext in ALLOWED_BULK_EXT
+
+def ingest_bulk_file(path):
+    p = path.lower()
+    doc_ids=[]
+
+    if p.endswith((".pdf",".txt")):
+        did = ingest_any(path, fts_incremental=True)
+        build_entities_and_tags(did)
+        doc_ids.append(did)
+        return doc_ids
+
+    if p.endswith(".zip"):
+        for fp in extract_zip_safe_only_pdf_txt(path):
+            did = ingest_any(fp, fts_incremental=True)
+            build_entities_and_tags(did)
+            doc_ids.append(did)
+        return doc_ids
+
+    # IMPORTANT: only TAR formats here (NOT plain .gz)
+    if p.endswith((".tar",".tgz",".tar.gz")):
+        for fp in extract_tar_safe_only_pdf_txt(path):
+            did = ingest_any(fp, fts_incremental=True)
+            build_entities_and_tags(did)
+            doc_ids.append(did)
+        return doc_ids
+
+    return doc_ids
+
+
+# ---------- 6) Patch Bulk UI add_urls behavior (filter) ----------
+# We can't "edit" your existing UI callback easily unless you re-run the UI cell.
+# So we provide a helper you can use inside the UI cell:
+def bulk_items_from_url_list(text):
+    urls=[u.strip() for u in (text or "").splitlines() if u.strip()]
+    items=[]
+    for u in urls:
+        if not _url_has_allowed_ext(u):
+            continue
+        p=(urlparse(u).path or "")
+        title=os.path.basename(p) or u
+        ext = ".tar.gz" if p.lower().endswith(".tar.gz") else os.path.splitext(p)[1].lower()
+        kind = (ext.lstrip(".") or "unknown")
+        items.append({"url":u, "title":title, "kind":kind, "source":"URL"})
+    return items
+
+
+# ---------- 7) Roadmap: prevent notebook crash ----------
+ROADMAP = """
+Roadmap: intelligenter machen (nächste Upgrades)
+1) MBOX/EML Ingest → Message-Graph (From↔To) + Threading + Timeline
+2) Entity Resolution: Alias-Merge (rapidfuzz), canonical IDs
+3) Better Ranking: Salience score, Top pages pro Topic
+4) Provenance: source_url, download_hash, dataset_page je Seite
+5) Exports: CSV/JSON für Treffer, Graph edges, entity counts; One-click bundle ZIP
+6) Guardrails: size limits, retries, skip rules, audit trail
+"""
+print("✅ PATCH applied.")
+print(ROADMAP)
+
+launch_bulk_ui()

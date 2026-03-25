@@ -1,0 +1,2920 @@
+# Notebook: Ultra_KI_Trading_Matrix_v1.ipynb
+# Zelle 1 – Setup & Projektstruktur
+import os, random, textwrap
+from pathlib import Path
+import numpy as np, pandas as pd
+
+# Root-Verzeichnis in Colab
+ROOT = Path("/content/ultra_matrix_v1")
+ROOT.mkdir(parents=True, exist_ok=True)
+
+# Reproduzierbarkeit
+SEED = 123456
+random.seed(SEED)
+np.random.seed(SEED)
+
+print(f"Projekt-Workspace initialisiert unter: {ROOT}")
+print("Modulgerüst wird gleich folgen…")
+
+# =========================
+# ZELLE 2 — CORE/UTILS/INDICATORS/RISK/KNOWLEDGE (REPLACEMENT)
+# =========================
+import os, json, math, time, zipfile, datetime as dt
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+# ---- 0) Utils ---------------------------------------------------------------
+START_TS = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+def log(msg:str):
+    ts = dt.datetime.now().strftime("%H:%M:%S")
+    print(f"[{ts}] {msg}")
+
+def set_seed(seed:int=42):
+    import random
+    np.random.seed(seed)
+    random.seed(seed)
+set_seed(42)
+
+def ensure_series(x, name="x"):
+    if isinstance(x, (list, tuple, np.ndarray)):
+        x = pd.Series(x, name=name)
+    return x
+
+# ---- 1) Indicators (clean, vectorized) --------------------------------------
+# RSI (Wilder 1978)  — Quelle: Wilder RSI/ATR Definitionen.
+def rsi_wilder(close: pd.Series, period:int=14) -> pd.Series:
+    close = ensure_series(close, "close").astype(float)
+    delta = close.diff()
+    gain = delta.clip(lower=0.0)
+    loss = (-delta).clip(lower=0.0)
+
+    # Wilder smoothing (RMA)
+    def rma(s, n):
+        s = s.to_numpy(dtype=float)
+        out = np.empty_like(s)
+        out[:] = np.nan
+        if np.isnan(s).all():
+            return pd.Series(out, index=close.index, name=f"RMA{n}")
+        # seed: simples mean der ersten n Werte
+        if len(s) >= n and np.isfinite(s[:n]).sum() >= n:
+            out[n-1] = np.nanmean(s[:n])
+            alpha = 1.0 / n
+            for i in range(n, len(s)):
+                out[i] = out[i-1] + alpha * (s[i] - out[i-1])
+        return pd.Series(out, index=close.index, name=f"RMA{n}")
+
+    avg_gain = rma(gain, period)
+    avg_loss = rma(loss, period)
+
+    rs = avg_gain / (avg_loss.replace(0.0, np.nan))
+    rsi = 100.0 - (100.0 / (1.0 + rs))
+    return rsi.rename(f"RSI{period}")
+
+# ATR (Wilder 1978)  — True Range + Wilder RMA.
+def atr_wilder(high: pd.Series, low: pd.Series, close: pd.Series, period:int=14) -> pd.Series:
+    high, low, close = map(lambda s: ensure_series(s).astype(float), (high, low, close))
+    prev_close = close.shift(1)
+    tr = pd.concat([
+        (high - low).abs(),
+        (high - prev_close).abs(),
+        (low - prev_close).abs()
+    ], axis=1).max(axis=1)
+    # Wilder RMA
+    def rma(s, n):
+        s = s.to_numpy(dtype=float)
+        out = np.empty_like(s)
+        out[:] = np.nan
+        if len(s) >= n and np.isfinite(s[:n]).sum() >= n:
+            out[n-1] = np.nanmean(s[:n])
+            alpha = 1.0 / n
+            for i in range(n, len(s)):
+                out[i] = out[i-1] + alpha * (s[i] - out[i-1])
+        return pd.Series(out, index=tr.index, name=f"ATR{n}")
+    return rma(tr, period).rename(f"ATR{period}")
+
+# Donchian Channels (Richard Donchian) — UPPER/LWR/MID
+def donchian_channels(high: pd.Series, low: pd.Series, window:int=20):
+    high, low = map(lambda s: ensure_series(s).astype(float), (high, low))
+    upper = high.rolling(window, min_periods=1).max()
+    lower = low.rolling(window, min_periods=1).min()
+    mid   = (upper + lower) / 2.0
+    upper.name, lower.name, mid.name = f"DCU{window}", f"DCL{window}", f"DCM{window}"
+    return upper, lower, mid
+
+# Hurst-Exponent via R/S (rescaled range) — klassische Definition.
+def hurst_rs(x: pd.Series, min_window:int=8, max_window:int=None, num_scales:int=12) -> float:
+    """
+    Robust Hurst-Schätzer über R/S: log(E[R/S]) ~ H * log(window) + c
+    H>0.5 Trend-Persistenz, H<0.5 anti-persistent, ~0.5 random.
+    """
+    x = ensure_series(x, "x").astype(float).dropna()
+    if max_window is None:
+        max_window = max(16, min(256, len(x)//2))
+    # wähl logarithmisch verteilte Fenster
+    scales = np.unique(np.round(np.geomspace(min_window, max_window, num_scales)).astype(int))
+    rs_vals, ln_n = [], []
+    y = x - x.mean()
+    for n in scales:
+        if n < 8 or n > len(y):
+            continue
+        # segmentiere in Blöcke der Länge n
+        k = len(y) // n
+        if k < 2:
+            continue
+        segs = y.iloc[:k*n].to_numpy().reshape(k, n)
+        rs_per_seg = []
+        for seg in segs:
+            z = seg - seg.mean()
+            cum = np.cumsum(z)
+            r = cum.max() - cum.min()
+            s = np.std(seg, ddof=1)
+            if s > 0:
+                rs_per_seg.append(r / s)
+        if len(rs_per_seg) > 0:
+            rs_vals.append(np.mean(rs_per_seg))
+            ln_n.append(np.log(n))
+    if len(rs_vals) < 2:
+        return np.nan
+    ln_rs = np.log(np.array(rs_vals))
+    H = np.polyfit(np.array(ln_n), ln_rs, 1)[0]
+    return float(H)
+
+# Permutation Entropy (Bandt & Pompe, 2002) — normalisiert [0,1].
+def permutation_entropy(x: pd.Series, m:int=3, tau:int=1) -> float:
+    """
+    Bandt-Pompe Permutationsentropie: zählt Ordinalmuster der Länge m (Abstand tau),
+    bildet deren Verteilung p und berechnet H = -sum p log p / log(m!)
+    """
+    x = ensure_series(x, "x").astype(float).to_numpy()
+    n = len(x) - (m - 1) * tau
+    if n <= 0 or m < 2:
+        return np.nan
+    patterns = {}
+    for i in range(n):
+        window = x[i:i + m * tau:tau]
+        ranks = tuple(np.argsort(window))
+        patterns[ranks] = patterns.get(ranks, 0) + 1
+    counts = np.array(list(patterns.values()), dtype=float)
+    p = counts / counts.sum()
+    H = -(p * np.log(p + 1e-12)).sum()
+    Hmax = math.log(math.factorial(m))
+    return float(H / Hmax)
+
+# ---- 2) Mini-Risk Helpers ---------------------------------------------------
+def rolling_max_drawdown(equity: pd.Series, window:int=None) -> pd.Series:
+    eq = ensure_series(equity, "equity").astype(float)
+    roll_max = eq.cummax() if window is None else eq.rolling(window, min_periods=1).max()
+    dd = eq / roll_max - 1.0
+    return dd.rename("Drawdown")
+
+def vol_proxy(ret: pd.Series, win:int=20):
+    r = ensure_series(ret, "ret").astype(float)
+    return r.rolling(win).std(ddof=1).rename(f"VOL{win}")
+
+# ---- 3) Knowledge Handler (ZIP import / index / query) ----------------------
+class KnowledgeHandler:
+    def __init__(self, base_dir="meta_knowledge"):
+        self.base = Path(base_dir)
+        self.base.mkdir(exist_ok=True)
+        self.index_file = self.base / "knowledge_index.json"
+        self.index = self._load_index()
+
+    def _load_index(self):
+        if self.index_file.exists():
+            try:
+                return json.loads(self.index_file.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        return {"packages": []}
+
+    def _save_index(self):
+        self.index_file.write_text(json.dumps(self.index, indent=2), encoding="utf-8")
+
+    def load_zip(self, zip_path: str):
+        zp = Path(zip_path)
+        if not zp.exists():
+            raise FileNotFoundError(f"{zip_path} nicht gefunden")
+        name = zp.stem
+        with zipfile.ZipFile(zp, "r") as z:
+            target = self.base / name
+            if target.exists():
+                ts = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+                target = self.base / f"{name}_{ts}"
+            z.extractall(target)
+        files = [str(p) for p in target.rglob("*") if p.is_file()]
+        entry = {"name": name, "path": str(target), "files": files, "added": dt.datetime.now().isoformat()}
+        self.index["packages"].append(entry)
+        self._save_index()
+        log(f"📦 Knowledge geladen: {name} ({len(files)} Dateien)")
+
+    def list_all(self):
+        return [p.get("name","?") for p in self.index.get("packages", [])]
+
+    def query(self, term:str, max_hits:int=25):
+        term = (term or "").strip().lower()
+        if not term: return []
+        hits = []
+        for pkg in self.index.get("packages", []):
+            for f in pkg.get("files", []):
+                try:
+                    text = Path(f).read_text(encoding="utf-8", errors="ignore").lower()
+                    if term in text:
+                        hits.append({"package": pkg["name"], "file": f})
+                        if len(hits) >= max_hits: return hits
+                except Exception:
+                    continue
+        return hits
+
+# ---- 4) Demo/Diagnostics (safe if PX not present) ---------------------------
+# Erwartete Spalten, falls bereits Daten existieren:
+# PX: DataFrame mit ['Open','High','Low','Close'] (oder mind. Close)
+# Wir berechnen robuste Kennzahlen & loggen letzte Werte ohne FutureWarning.
+
+def _diagnose_if_data():
+    try:
+        if "PX" not in globals():
+            log("ℹ️ Keine PX-Daten im Notebook gefunden (überspringe Diagnose).")
+            return
+        px = globals()["PX"].copy()
+        # minimal absichern
+        for col in ["Open","High","Low","Close"]:
+            if col not in px.columns:
+                if col == "Close" and len(px.columns)>0:
+                    px["Close"] = px.iloc[:, -1]
+                else:
+                    px[col] = px["Close"]
+
+        close = px["Close"].astype(float)
+        high, low, opn = px["High"].astype(float), px["Low"].astype(float), px["Open"].astype(float)
+
+        H = hurst_rs(close)
+        PE = permutation_entropy(close, m=5, tau=1)
+        RSI14 = rsi_wilder(close, 14).iloc[-1]
+        ATR14 = atr_wilder(high, low, close, 14).iloc[-1]
+        _, _, DCM = donchian_channels(high, low, window=20)
+
+        # tail-sichere Ausgabe OHNE FutureWarning
+        dcm_last = float(DCM.iloc[-1]) if len(DCM) else np.nan
+        atr_last = float(ATR14) if np.isfinite(ATR14) else np.nan
+        rsi_last = float(RSI14) if np.isfinite(RSI14) else np.nan
+
+        log(f"Hurst(R/S)≈{H:.3f} | PermEntropy≈{PE:.3f} | RSI14≈{rsi_last:.2f}")
+        log(f"Donchian mid (tail)={dcm_last:.2f} | ATR14≈{atr_last:.2f}")
+
+    except Exception as e:
+        log(f"[WARN] Diagnose übersprungen: {e}")
+
+# ---- 5) Knowledge: vorhandene Pakete zählen --------------------------------
+KH = KnowledgeHandler()
+pkg_count = len(KH.list_all())
+
+# ---- 6) Fertig / Prints -----------------------------------------------------
+log("Zelle 2 geladen: Utils/Indicators/Risk/KnowledgeHandler bereit.")
+_diagnose_if_data()
+log(f"Knowledge-Pakete: {pkg_count}")
+
+# =========================
+# ZELLE 2b — Compatibility Layer & Small Fixes
+# Place this cell right after Zelle 2
+# =========================
+import numpy as np, pandas as pd, math, datetime as dt
+
+# --- 1) Normalize indicator names (aliases) -----------------------------
+# Your Zelle 2 defines: rsi_wilder, atr_wilder, donchian_channels
+# Later cells call: rsi, atr_wilder, donchian
+# -> Provide thin aliases with both call signatures supported.
+
+def _rsi_alias(close, n=14):
+    try:
+        return rsi_wilder(pd.Series(close), period=int(n)).rename(f"RSI{n}")
+    except NameError:
+        # If rsi_wilder not in scope yet, define a tiny fallback
+        delta = pd.Series(close).diff()
+        gain = delta.clip(lower=0).ewm(alpha=1/n, adjust=False).mean()
+        loss = (-delta.clip(upper=0)).ewm(alpha=1/n, adjust=False).mean()
+        rs = gain / loss.replace(0, np.nan)
+        return (100 - 100/(1+rs)).rename(f"RSI{n}")
+
+# expose as 'rsi' if not already present
+if 'rsi' not in globals():
+    rsi = _rsi_alias
+
+def _donchian_alias(arg1, arg2=None, n=20):
+    """
+    Supports both styles:
+      - donchian(PX, n)
+      - donchian(high, low, n)
+    Returns (upper, lower, mid)
+    """
+    if arg2 is None:
+        PX = arg1
+        up, lo, mid = donchian_channels(PX['High'], PX['Low'], window=n)
+    else:
+        high, low = arg1, arg2
+        up, lo, mid = donchian_channels(high, low, window=n)
+    up = up.rename(f"DCU{n}"); lo = lo.rename(f"DCL{n}"); mid = mid.rename(f"DCM{n}")
+    return up, lo, mid
+
+# expose as 'donchian' if not already present
+if 'donchian' not in globals():
+    donchian = _donchian_alias
+
+# --- 2) Make _donchian_safe in Zelle 4 actually call the right function -----
+def _donchian_safe(PX, n=20):
+    try:
+        return donchian(PX['High'], PX['Low'], n)   # preferred signature
+    except Exception:
+        return donchian(PX, n)
+
+# --- 3) Harden baseline_signal used in Zelle 4 ------------------------------
+def baseline_signal(PX):
+    """
+    Clean, dependency-safe baseline: Donchian + RSI (Wilder)
+    Decision at Close_t → position from Open_{t+1}
+    """
+    dc_up, dc_dn, dc_mid = _donchian_safe(PX, n=20)
+    r = rsi(PX['Close'], n=14).fillna(50.0)
+
+    long_break  = PX['Close'] > dc_up
+    short_break = PX['Close'] < dc_dn
+    mr_long  = r < 30
+    mr_short = r > 70
+
+    sig = pd.Series(0.0, index=PX.index, dtype=float)
+    sig = np.where(long_break | mr_long,  1.0, sig)
+    sig = np.where(short_break | mr_short, -1.0, sig)
+    sig = pd.Series(sig, index=PX.index).astype(float)
+
+    # light hysteresis: carry last non-zero
+    sig_sm = sig.copy()
+    for i in range(1, len(sig_sm)):
+        if sig_sm.iat[i] == 0:
+            sig_sm.iat[i] = sig_sm.iat[i-1]
+    return sig_sm.clip(-1, 1).rename('SIG')
+
+# --- 4) FutureWarning-safe pct_change default everywhere --------------------
+# (You already handled many; this utility keeps things consistent)
+def pct_change_oo(open_series: pd.Series) -> pd.Series:
+    return pd.Series(open_series).astype(float).pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan).fillna(0.0)
+
+# --- 5) Tiny robustness: safe display() in non-Colab envs -------------------
+try:
+    from IPython.display import display as _ip_display
+    display = _ip_display
+except Exception:
+    def display(x):  # no-op fallback
+        print(x)
+
+print("[Compat] Aliases ready: rsi -> rsi_wilder, donchian -> donchian_channels, _donchian_safe patched.")
+
+# =========================
+# ZELLE 3 — Regime + Trust + Multi-Agent Orchestrator (no backtest yet)
+# =========================
+import numpy as np, pandas as pd, time, math
+from dataclasses import dataclass, field
+from typing import Dict, List, Tuple, Optional
+
+# ---------- kleine Utils ----------
+def _now():
+    return time.strftime("[%H:%M:%S]")
+
+def _log(msg: str):
+    print(f"{_now()} {msg}")
+
+def _clip(x, lo=-1.0, hi=1.0):
+    return float(np.minimum(np.maximum(x, lo), hi))
+
+def softmax(x: np.ndarray, tau: float = 1.0) -> np.ndarray:
+    x = np.array(x, dtype=float)
+    x = x / max(tau, 1e-9)
+    m = np.max(x)
+    e = np.exp(x - m)
+    s = e.sum()
+    return e / s if s > 0 else np.ones_like(x) / len(x)
+
+def zscore(s: pd.Series, win: int = 20, minp: Optional[int] = None) -> pd.Series:
+    minp = minp or max(5, win//2)
+    m = s.rolling(win, min_periods=minp).mean()
+    v = s.rolling(win, min_periods=minp).std(ddof=0)
+    return (s - m) / (v.replace(0, np.nan))
+
+# ---------- Fallback-Indikatoren falls Zelle 2 nicht geladen ist ----------
+def _has(name: str) -> bool:
+    return name in globals()
+
+# ATR (14) minimal
+def _atr(df: pd.DataFrame, n: int = 14) -> pd.Series:
+    h, l, c = df["High"], df["Low"], df["Close"]
+    prev_c = c.shift(1)
+    tr = pd.concat([
+        (h - l).abs(),
+        (h - prev_c).abs(),
+        (l - prev_c).abs()
+    ], axis=1).max(axis=1)
+    return tr.rolling(n, min_periods=max(3, n//2)).mean()
+
+# RSI (Wilder) minimal
+def _rsi_wilder(close: pd.Series, n: int = 14) -> pd.Series:
+    delta = close.diff()
+    gain = np.where(delta > 0, delta, 0.0)
+    loss = np.where(delta < 0, -delta, 0.0)
+    gain = pd.Series(gain, index=close.index)
+    loss = pd.Series(loss, index=close.index)
+    # Wilder smoothing
+    avg_gain = gain.ewm(alpha=1/n, adjust=False, min_periods=n).mean()
+    avg_loss = loss.ewm(alpha=1/n, adjust=False, min_periods=n).mean()
+    rs = avg_gain / avg_loss.replace(0, np.nan)
+    rsi = 100 - (100 / (1 + rs))
+    return rsi
+
+# Donchian (oberes/unteres Band + Mitte)
+def _donchian(df: pd.DataFrame, n: int = 20) -> Tuple[pd.Series, pd.Series, pd.Series]:
+    hh = df["High"].rolling(n, min_periods=max(3, n//2)).max()
+    ll = df["Low"].rolling(n, min_periods=max(3, n//2)).min()
+    mid = (hh + ll) / 2.0
+    return hh, ll, mid
+
+# Hurst (R/S) — falls aus Zelle 2 nicht vorhanden, sehr einfache Näherung
+def _hurst_rs_basic(x: pd.Series, min_win=16, max_win=256, num=8) -> float:
+    x = x.dropna().astype(float)
+    if len(x) < max_win*2:
+        return np.nan
+    wins = np.unique(np.linspace(min_win, max_win, num=num, dtype=int))
+    RS = []
+    for w in wins:
+        segs = len(x) // w
+        if segs < 2:
+            continue
+        rs_vals = []
+        for k in range(segs):
+            seg = x[k*w:(k+1)*w]
+            mean = seg.mean()
+            y = seg - mean
+            Z = y.cumsum()
+            R = Z.max() - Z.min()
+            S = seg.std(ddof=1)
+            if S > 0:
+                rs_vals.append(R/S)
+        if rs_vals:
+            RS.append((w, np.mean(rs_vals)))
+    if len(RS) < 2:
+        return np.nan
+    w = np.log([r[0] for r in RS]); r = np.log([r[1] for r in RS])
+    H = np.polyfit(w, r, 1)[0]  # Steigung
+    return float(H)
+
+def compute_hurst(close: pd.Series) -> float:
+    if _has("hurst_rs"):
+        try:
+            return float(hurst_rs(close))  # aus Zelle 2
+        except Exception:
+            pass
+    return _hurst_rs_basic(close)
+
+# Permutationsentropie — Fallback (Bandt & Pompe Idee, hier sehr simple)
+def _perm_entropy_basic(x: pd.Series, m: int = 3, tau: int = 1) -> float:
+    x = x.dropna().values
+    n = len(x) - (m-1)*tau
+    if n <= 0:
+        return np.nan
+    patterns = {}
+    for i in range(n):
+        block = x[i:i+m*tau:tau]
+        idx = tuple(np.argsort(block))
+        patterns[idx] = patterns.get(idx, 0) + 1
+    p = np.array(list(patterns.values()), dtype=float)
+    p /= p.sum()
+    H = -(p * np.log(p + 1e-12)).sum() / np.log(math.factorial(m))
+    return float(H)
+
+def compute_perm_entropy(close: pd.Series) -> float:
+    if _has("permutation_entropy"):
+        try:
+            return float(permutation_entropy(close))  # aus Zelle 2
+        except Exception:
+            pass
+    return _perm_entropy_basic(close)
+
+# ---------- Agenten ----------
+@dataclass
+class AgentOutput:
+    signal: float      # in [-1, +1]
+    confidence: float  # >= 0 (wird im Orchestrator via softmax normalisiert)
+    extra: Dict = field(default_factory=dict)
+
+class TrendAgent:
+    def __init__(self, fast=20, slow=200, name="Trend"):
+        self.fast, self.slow = fast, slow
+        self.name = name
+    def __call__(self, px: pd.DataFrame) -> AgentOutput:
+        c = px["Close"]
+        ma_f = c.rolling(self.fast, min_periods=self.fast//2).mean()
+        ma_s = c.rolling(self.slow, min_periods=self.slow//4).mean()
+        if ma_s.isna().all():
+            return AgentOutput(0.0, 0.0, {"warn":"insufficient data"})
+        sig_raw = np.tanh((ma_f.iloc[-1] - ma_s.iloc[-1]) / (1e-9 + c.iloc[-1]*0.01))
+        # Steigung des slow-MA als Trendqualität
+        slope = (ma_s.iloc[-1] - ma_s.iloc[-5]) / (1e-9 + ma_s.iloc[-5]) if len(ma_s.dropna())>5 else 0.0
+        conf = abs(slope) * 500.0  # skaliert
+        return AgentOutput(_clip(sig_raw), float(max(conf, 0.0)), {"slope": slope})
+
+class MeanRevAgent:
+    def __init__(self, win=20, z_cap=2.5, name="MeanReversion"):
+        self.win, self.z_cap = win, z_cap
+        self.name = name
+    def __call__(self, px: pd.DataFrame) -> AgentOutput:
+        c = px["Close"]
+        z = zscore(c, self.win).iloc[-1]
+        if np.isnan(z):
+            return AgentOutput(0.0, 0.0, {"warn":"insufficient data"})
+        sig_raw = -np.tanh(float(z) / self.z_cap)  # oben=überkauft => short, unten=überverkauft => long
+        conf = min(abs(float(z))/self.z_cap, 1.0)
+        return AgentOutput(_clip(sig_raw), float(conf), {"z": float(z)})
+
+class ChannelBreakoutAgent:
+    def __init__(self, n=20, name="ChannelBreakout"):
+        self.n = n
+        self.name = name
+    def __call__(self, px: pd.DataFrame) -> AgentOutput:
+        hh, ll, mid = _donchian(px, self.n)
+        c = px["Close"].iloc[-1]
+        a = _atr(px, 14).iloc[-1]
+        if np.isnan(hh.iloc[-1]) or np.isnan(ll.iloc[-1]) or np.isnan(a):
+            return AgentOutput(0.0, 0.0, {"warn":"insufficient data"})
+        if c > hh.iloc[-1]:
+            sig_raw = +1.0
+        elif c < ll.iloc[-1]:
+            sig_raw = -1.0
+        else:
+            # Richtung relativ zur Mitte
+            sig_raw = np.tanh((c - mid.iloc[-1]) / (1e-9 + a))
+        conf = min(abs((c - mid.iloc[-1]) / (1e-9 + a)), 2.0) / 2.0
+        return AgentOutput(_clip(sig_raw), float(conf), {"mid": float(mid.iloc[-1]), "ATR": float(a)})
+
+class VolBreakoutAgent:
+    def __init__(self, n_atr=14, k=1.5, name="VolBreakout"):
+        self.n_atr, self.k = n_atr, k
+        self.name = name
+    def __call__(self, px: pd.DataFrame) -> AgentOutput:
+        a = _atr(px, self.n_atr)
+        if a.isna().all():
+            return AgentOutput(0.0, 0.0, {"warn":"insufficient data"})
+        c = px["Close"]
+        ret = c.pct_change().iloc[-1]
+        a_now = a.iloc[-1] / max(c.iloc[-1], 1e-9)
+        # starkes Move relativ zur typischen ATR?
+        score = ret / (1e-9 + a_now)
+        sig_raw = np.tanh(score / self.k)  # Durchbruch => Richtung des Moves
+        conf = min(abs(score) / (self.k*2.0), 1.0)
+        return AgentOutput(_clip(sig_raw), float(conf), {"score": float(score)})
+
+# ---------- Regime Selector ----------
+@dataclass
+class RegimeInfo:
+    name: str
+    weights_hint: Dict[str, float]
+    diagnostics: Dict[str, float]
+
+class RegimeSelector:
+    def __init__(self, sma_long: int = 200):
+        self.sma_long = sma_long
+    def evaluate(self, px: pd.DataFrame) -> RegimeInfo:
+        c = px["Close"]
+        H = compute_hurst(c)
+        PE = compute_perm_entropy(c)
+        rsi14 = _rsi_wilder(c, 14).iloc[-1]
+        atr14 = _atr(px, 14).iloc[-1]
+        smaL = c.rolling(self.sma_long, min_periods=self.sma_long//4).mean().iloc[-1]
+        slopeL = np.nan
+        try:
+            sL = c.rolling(self.sma_long, min_periods=self.sma_long//4).mean()
+            slopeL = (sL.iloc[-1] - sL.iloc[-5]) / (1e-9 + sL.iloc[-5]) if len(sL.dropna())>5 else np.nan
+        except Exception:
+            pass
+
+        # einfache Heuristik
+        regime = "RANGE"
+        if (H is not None and not np.isnan(H)) and (PE is not None and not np.isnan(PE)):
+            if (H > 0.55) and (PE < 0.95):
+                regime = "TREND"
+            elif (H < 0.48) and (0.95 <= PE <= 1.05):
+                regime = "RANGE"
+            else:
+                regime = "VOLATILE"
+        elif not np.isnan(slopeL) and abs(slopeL) > 0.01:
+            regime = "TREND"
+        else:
+            regime = "RANGE"
+
+        # Agenten-Gewichtsvorschlag pro Regime
+        if regime == "TREND":
+            hint = {"Trend": 1.0, "MeanReversion": 0.3, "ChannelBreakout": 0.8, "VolBreakout": 0.6}
+        elif regime == "VOLATILE":
+            hint = {"Trend": 0.5, "MeanReversion": 0.4, "ChannelBreakout": 0.9, "VolBreakout": 1.0}
+        else:  # RANGE
+            hint = {"Trend": 0.4, "MeanReversion": 1.0, "ChannelBreakout": 0.7, "VolBreakout": 0.5}
+
+        diag = {
+            "Hurst_RS": float(H) if H==H else np.nan,
+            "PermEntropy": float(PE) if PE==PE else np.nan,
+            "RSI14": float(rsi14) if rsi14==rsi14 else np.nan,
+            "ATR14_pct": float(atr14 / max(c.iloc[-1], 1e-9)) if atr14==atr14 else np.nan,
+            "SMA200_slope": float(slopeL) if slopeL==slopeL else np.nan
+        }
+        return RegimeInfo(regime, hint, diag)
+
+# ---------- TrustGate ----------
+@dataclass
+class TrustGate:
+    alpha: float = 0.2
+    trust: Dict[str, float] = field(default_factory=dict)
+
+    def get(self, name: str) -> float:
+        return float(self.trust.get(name, 1.0))
+
+    def update_with_pnl(self, pnl_by_agent: Dict[str, float]):
+        """
+        Nachlaufend aufrufen (z.B. täglich) mit PnL-Beiträgen der Agenten.
+        Exponentielles Update Richtung >1 bei positiv, <1 bei negativ.
+        """
+        for k, pnl in pnl_by_agent.items():
+            old = self.trust.get(k, 1.0)
+            target = 1.0 + np.tanh(pnl) * 0.5  # map PnL -> (0.5 .. 1.5)
+            new = (1-self.alpha)*old + self.alpha*target
+            self.trust[k] = float(max(0.1, min(new, 2.0)))
+
+# ---------- Orchestrator ----------
+@dataclass
+class OrchestratorConfig:
+    tau: float = 0.8              # Softmax-Temperatur (niedriger = spitzere Auswahl)
+    phi_boost: float = 1.0        # optionaler Hermetik-Boost (>=1)
+    reg_weight: float = 0.5       # Mischung aus Regime-Hint und roher Confidence (0..1)
+
+class MultiAgentOrchestrator:
+    def __init__(self, cfg: OrchestratorConfig, trust: Optional[TrustGate] = None):
+        self.cfg = cfg
+        self.trust = trust or TrustGate()
+        self.agents = [
+            TrendAgent(),
+            MeanRevAgent(),
+            ChannelBreakoutAgent(),
+            VolBreakoutAgent()
+        ]
+
+    def run(self, px: pd.DataFrame) -> Dict:
+        for col in ("Open","High","Low","Close"):
+            if col not in px.columns:
+                raise ValueError(f"PX fehlt Spalte '{col}'")
+        if len(px) < 250:
+            _log("⚠️ Hinweis: Wenig Historie (<250). Ergebnisse können instabil sein.")
+
+        # Regime analysieren
+        regime = RegimeSelector().evaluate(px)
+
+        # Agentensignale + rohe Confidences
+        outs: Dict[str, AgentOutput] = {}
+        raw_conf: List[float] = []
+        names: List[str] = []
+        signals: List[float] = []
+
+        for a in self.agents:
+            out = a(px)
+            outs[a.name] = out
+            names.append(a.name)
+            signals.append(out.signal)
+            raw_conf.append(max(0.0, out.confidence))
+
+        raw_conf = np.array(raw_conf, dtype=float)
+
+        # Mischung aus Regime-Hinweis und Confidences
+        hint_vec = np.array([regime.weights_hint.get(n, 1.0) for n in names], dtype=float)
+        trust_vec = np.array([self.trust.get(n) for n in names], dtype=float)
+
+        # Normalisierte "stärke"
+        base_strength = (1.0 - self.cfg.reg_weight) * raw_conf + self.cfg.reg_weight * hint_vec
+        base_strength = base_strength * trust_vec
+
+        # Softmax-Gewichte
+        w = softmax(base_strength, tau=self.cfg.tau) * self.cfg.phi_boost
+
+        # Finale Mischung
+        final_signal = float(np.dot(w, np.array(signals, dtype=float)))
+        final_signal = _clip(final_signal)
+
+        # Diagnostik
+        diag = dict(regime=regime.name,
+                    weights={n: float(wi) for n, wi in zip(names, w)},
+                    trust={n: float(self.trust.get(n)) for n in names},
+                    raw_conf={n: float(ci) for n, ci in zip(names, raw_conf)},
+                    hint={n: float(hv) for n, hv in zip(names, hint_vec)})
+        diag.update(regime.diagnostics)
+
+        return {
+            "final_signal": final_signal,
+            "signals": {n: float(outs[n].signal) for n in names},
+            "confidences": {n: float(outs[n].confidence) for n in names},
+            "diagnostics": diag
+        }
+
+# ---------- Komfort-Funktion ----------
+def compute_signals(PX: Optional[pd.DataFrame] = None,
+                    cfg: OrchestratorConfig = OrchestratorConfig(),
+                    trust: Optional[TrustGate] = None) -> Dict:
+    if PX is None:
+        if "PX" not in globals():
+            _log("❌ PX nicht gefunden. Bitte DataFrame PX mit Spalten Open/High/Low/Close bereitstellen.")
+            return {}
+        PX_loc = globals()["PX"]
+    else:
+        PX_loc = PX.copy()
+
+    orch = MultiAgentOrchestrator(cfg=cfg, trust=trust or TrustGate())
+    out = orch.run(PX_loc)
+    # kurz ausgeben
+    _log(f"Regime={out['diagnostics']['regime']} | final_signal={out['final_signal']:+.3f}")
+    _log("Agenten:")
+    for n, s in out["signals"].items():
+        conf = out["confidences"][n]
+        _log(f"  - {n:<16s} sig={s:+.3f}  conf={conf:.3f}  w={out['diagnostics']['weights'][n]:.3f}")
+    return out
+
+# ---------- Auto-Demo (nur wenn PX existiert) ----------
+try:
+    if "PX" in globals() and isinstance(PX, pd.DataFrame) and all(c in PX.columns for c in ("Open","High","Low","Close")):
+        _ = compute_signals(PX)
+    else:
+        _log("ℹ️ Keine PX-Daten im Notebook (Demo übersprungen).")
+except Exception as e:
+    _log(f"⚠️ Demo-Run Fehler: {e}")
+
+# =========================
+# ZELLE 4 — WF-Backtest (Fix v2)
+# - Fix: donchian() wird korrekt mit High/Low aufgerufen (Fallback-Wrapper)
+# - Fix: pct_change(fill_method=None) gegen FutureWarning
+# - Minimaler WF-Backtest mit Kosten/Slippage
+# =========================
+import numpy as np, pandas as pd, datetime as dt
+from math import sqrt
+
+def log(msg):
+    ts = dt.datetime.now().strftime("[%H:%M:%S]")
+    print(f"{ts} {msg}")
+
+# --- 0) Kompatibilität: Donchian sicher aufrufen -----------------------------
+def _donchian_safe(PX, n=20):
+    """
+    Ruft die vorhandene donchian()-Funktion robust auf.
+    Erwartet (high, low, n). Fällt zurück auf (PX, n), falls ältere Signatur.
+    """
+    try:
+        return donchian(PX["High"], PX["Low"], n)  # bevorzugte Signatur
+    except TypeError:
+        # Fallback auf alte Signatur donchian(PX, n)
+        return donchian(PX, n)
+
+# --- 1) Baseline-Signal (Trend+MR+Breakout) ----------------------------------
+def baseline_signal(PX):
+    """
+    Liefert Positionssignal in [-1, 0, +1] basierend auf Donchian+RSI.
+    Erwartet Spalten: ['Open','High','Low','Close']
+    """
+    dc_up, dc_dn, dc_mid = _donchian_safe(PX, n=20)
+    r = rsi(PX["Close"], n=14)  # aus Zelle 2
+
+    long_break = PX["Close"] > dc_up
+    short_break = PX["Close"] < dc_dn
+
+    # MR-Komponente
+    mr_long  = r < 30
+    mr_short = r > 70
+
+    sig = pd.Series(0.0, index=PX.index)
+    sig = np.where(long_break | mr_long,  1.0, sig)
+    sig = np.where(short_break | mr_short, -1.0, sig)
+    sig = pd.Series(sig, index=PX.index).astype(float)
+
+    # leichte Glättung/Hysterese: nur ändern, wenn starkes Gegensignal
+    sig_sm = sig.copy()
+    for i in range(1, len(sig_sm)):
+        if sig_sm.iat[i] == 0:
+            sig_sm.iat[i] = sig_sm.iat[i-1]
+    return pd.Series(sig_sm, index=PX.index)
+
+# --- 2) Kostenmodell ----------------------------------------------------------
+def apply_costs(ret_series, pos_series, fee_bps=1.0, slip_bps=1.0):
+    """
+    ret_series: O->O Return der Underlyings
+    pos_series: Tages-Position vor Open (wir handeln @Open)
+    Kosten proportional zum Turnover: |pos_t - pos_{t-1}| * (fee+slip)
+    """
+    fee = fee_bps * 1e-4
+    slip = slip_bps * 1e-4
+    cost_per_turn = fee + slip
+
+    pos = pos_series.fillna(0.0).shift(1).fillna(0.0)  # Position, die über Nacht gehalten wird
+    gross = pos * ret_series
+
+    turn = pos_series.fillna(0.0).diff().abs().fillna(0.0)
+    costs = turn * cost_per_turn
+
+    net = gross - costs
+    return net, {"turnover": turn, "costs": costs, "gross": gross}
+
+# --- 3) KPIs ------------------------------------------------------------------
+def kpis_from_returns(ret, ann_factor=252):
+    eq = (1.0 + ret).cumprod()
+    cagr = eq.iloc[-1] ** (ann_factor/len(ret)) - 1.0 if len(ret) > 0 else 0.0
+    vol  = ret.std(ddof=0) * sqrt(ann_factor)
+    sharpe = (ret.mean()*ann_factor) / (vol + 1e-12)
+
+    # MaxDD
+    roll_max = eq.cummax()
+    dd = eq/roll_max - 1.0
+    maxdd = dd.min()
+
+    return {"CAGR": float(cagr), "Vol": float(vol), "Sharpe": float(sharpe), "MaxDD": float(maxdd),
+            "EndEq": float(eq.iloc[-1])}
+
+# --- 4) WF-Backtest (einfacher 2-Fenster Walk-Forward) -----------------------
+def run_wf_backtest(PX, split=0.7, fee_bps=1.0, slip_bps=1.0):
+    """
+    Split: Anteil Train (wir "tunen" nichts hier; nur strikte Chrono-Trennung)
+    Execution: Signal @Close_t -> Position ab Open_{t+1}; PnL: Open-to-Open
+    """
+    n = len(PX)
+    cut = int(n*split)
+    PX_train, PX_test = PX.iloc[:cut].copy(), PX.iloc[cut:].copy()
+
+    # Signale auf Gesamtreihe (um Indikator-Ränder zu vermeiden)
+    sig = baseline_signal(PX)
+
+    # Open-to-Open Returns (FutureWarning fix: fill_method=None)
+    ret_oo = PX["Open"].pct_change(fill_method=None).fillna(0.0)
+
+    # Test-Teil auswerten
+    sig_test = sig.loc[PX_test.index].copy()
+    ret_test = ret_oo.loc[PX_test.index].copy()
+
+    net, parts = apply_costs(ret_test, sig_test, fee_bps=fee_bps, slip_bps=slip_bps)
+    summary = kpis_from_returns(pd.Series(net, index=ret_test.index))
+
+    return {
+        "kpis": summary,
+        "returns": pd.Series(net, index=ret_test.index),
+        "signal": sig,
+        "parts": parts
+    }
+
+# --- 5) Datenquelle: wenn PX fehlt, synthetisch generieren --------------------
+def _mk_synth(n=1200, seed=7):
+    rng = np.random.default_rng(seed)
+    steps = rng.normal(0, 0.007, n)  # drift ~0, vol ~0.7% daily
+    close = 100*np.exp(np.cumsum(steps))
+    high  = close*(1 + np.abs(rng.normal(0, 0.003, n)))
+    low   = close*(1 - np.abs(rng.normal(0, 0.003, n)))
+    openp = pd.Series(close).shift(1).fillna(close[0]).values
+    dt_index = pd.bdate_range(end=dt.date.today(), periods=n)
+    PX = pd.DataFrame({"Open": openp, "High": high, "Low": low, "Close": close}, index=dt_index)
+    return PX
+
+if "PX" not in globals():
+    PX = _mk_synth()
+    log("[Data] ℹ️ Kein File entdeckt → SYN-Daten erzeugt.")
+
+res = run_wf_backtest(PX, split=0.7, fee_bps=1.0, slip_bps=1.0)
+summary = pd.DataFrame([res["kpis"]])
+log(f"[Backtest] KPIs → {summary.to_dict(orient='records')[0]}")
+
+# ================================
+# ZELLE 5 — WF Backtest v2 + Tuning + Telemetrie
+# ================================
+import numpy as np, pandas as pd, matplotlib.pyplot as plt
+from dataclasses import dataclass
+from typing import Dict, Tuple, Any
+
+plt.close('all')
+
+# ---- 0) Utils (verwende Funktionen aus Zelle 2, fallback wenn nicht vorhanden) ----
+try:
+    _ = donchian
+    _ = rsi
+    _ = hurst_rs
+    _ = permutation_entropy
+except NameError:
+    def donchian(high, low, n=20):
+        up = high.rolling(n, min_periods=n).max()
+        dn = low.rolling(n, min_periods=n).min()
+        mid = (up + dn) / 2.0
+        return up, dn, mid
+    def rsi(close, n=14):
+        delta = close.diff()
+        gain = (delta.clip(lower=0)).ewm(alpha=1/n, adjust=False).mean()
+        loss = (-delta.clip(upper=0)).ewm(alpha=1/n, adjust=False).mean()
+        rs = gain / (loss.replace(0, np.nan))
+        out = 100 - (100 / (1 + rs))
+        return out.fillna(50.0)
+    def hurst_rs(x, min_window=16, max_window=256):
+        # knapper Hurst (R/S) – demo
+        x = pd.Series(x).dropna().values
+        Hs, sizes = [], []
+        for m in [16,32,64,128,256]:
+            if m>len(x): break
+            nseg = len(x)//m
+            if nseg<2: break
+            segs = x[:nseg*m].reshape(nseg,m)
+            RS = []
+            for s in segs:
+                y = s - s.mean()
+                z = y.cumsum()
+                R = z.max() - z.min()
+                S = y.std(ddof=1) if y.std(ddof=1)>0 else np.nan
+                RS.append(R/S if S==S else np.nan)
+            RS = np.array(RS); RS = RS[~np.isnan(RS)]
+            if len(RS)>0:
+                Hs.append(np.log(np.mean(RS))/np.log(m))
+                sizes.append(m)
+        return float(np.mean(Hs)) if Hs else np.nan
+    def permutation_entropy(x, order=3, delay=1):
+        x = pd.Series(x).dropna().values
+        if len(x) < order*delay+1: return np.nan
+        patterns = {}
+        for i in range(len(x)-(order-1)*delay):
+            patt = tuple(np.argsort(x[i:i+order*delay:delay]))
+            patterns[patt] = patterns.get(patt,0)+1
+        p = np.array(list(patterns.values()), dtype=float)
+        p /= p.sum()
+        H = -np.sum(p*np.log(p))/np.log(len(p))
+        return float(H)
+
+# ---- 1) Daten laden oder SYN generieren ----
+def make_syn_series(n=1200, seed=7):
+    rng = np.random.default_rng(seed)
+    # fat-tailed returns
+    ret = rng.normal(0, 0.008, n) + 0.0002
+    # Vol-Clustering
+    sig = pd.Series(ret).ewm(alpha=0.05).std().fillna(0.01).values
+    ret = ret* (0.6 + 0.8*sig/sig.mean())
+    px = 100 * np.exp(np.cumsum(ret))
+    dt = pd.date_range(end=pd.Timestamp.today().normalize(), periods=n, freq="D")
+    df = pd.DataFrame(index=dt, data={"Close": px})
+    df["Open"] = df["Close"].shift(1).fillna(df["Close"].iloc[0])
+    df["High"] = df[["Open","Close"]].max(axis=1) * (1 + 0.004)
+    df["Low"]  = df[["Open","Close"]].min(axis=1) * (1 - 0.004)
+    return df
+
+if "PX" not in globals():
+    print("[Data] ℹ️ Kein File → SYN generiert (1200 Bars).")
+    PX = make_syn_series(1200)
+
+PX = PX.dropna().copy()
+PX = PX[~PX.index.duplicated(keep="last")]
+assert set(["Open","High","Low","Close"]).issubset(PX.columns)
+
+# ---- 2) Signal-Factory (parametrisierbar) ----
+@dataclass
+class Params:
+    dc_n: int = 20
+    rsi_n: int = 14
+    rsi_lo: float = 35
+    rsi_hi: float = 65
+    k_atr: float = 0.0  # optional ATR-Filter (0=aus)
+
+def build_signal(PX: pd.DataFrame, P: Params) -> pd.Series:
+    up, dn, mid = donchian(PX["High"], PX["Low"], n=P.dc_n)
+    r  = rsi(PX["Close"], n=P.rsi_n)
+
+    # breakout long/short
+    long_sig  = (PX["Close"] > up.shift(1)).astype(int)
+    short_sig = (PX["Close"] < dn.shift(1)).astype(int) * -1
+
+    # mean-rev add-on (RSI-Kontra an Bändern)
+    mr_long  = ((PX["Close"] <= dn) & (r <= P.rsi_lo)).astype(int)
+    mr_short = ((PX["Close"] >= up) & (r >= P.rsi_hi)).astype(int) * -1
+
+    raw = long_sig + short_sig + mr_long + mr_short
+    # clamp to {-1,0,1}
+    raw = raw.clip(-1,1)
+
+    # sanfte Glättung (Hysterese-lite)
+    sig = raw.rolling(2, min_periods=1).mean().round().clip(-1,1)
+
+    sig.name = "SIG"
+    return sig
+
+# ---- 3) Volatility Targeting (Moreira & Muir inspiriert) ----
+def vol_target_weights(returns, tgt_vol=0.10, lookback=30, floor=0.1, cap=3.0):
+    # annualize sqrt(252)
+    vol = returns.rolling(lookback).std() * np.sqrt(252)
+    lev = (tgt_vol / vol).clip(lower=floor, upper=cap)
+    return lev.fillna(0.0)
+
+# ---- 4) Walk-Forward Backtest mit Fill @ next open ----
+def wf_backtest(PX: pd.DataFrame, P: Params,
+                train_len=252*1, test_len=63,
+                tgt_vol=0.10, vol_lb=30, fee_bp=2.0) -> Dict[str, Any]:
+    px = PX.copy()
+    close, openp = px["Close"], px["Open"]
+
+    # Signale (auf gesamte Historie, aber WF trennt Ausführung)
+    SIG = build_signal(px, P)
+
+    eq = pd.Series(index=px.index, dtype=float, name="Equity").copy()
+    pos = pd.Series(index=px.index, dtype=float, name="Pos").copy()
+    eq.iloc[0] = 1.0
+    pos.iloc[0] = 0.0
+
+    ret_open2open = openp.pct_change(fill_method=None).fillna(0.0)
+
+    # Walk forward Fenster
+    T = len(px)
+    i0 = 0
+    trades = 0
+    while i0 + train_len + test_len <= T:
+        train_idx = px.index[i0 : i0+train_len]
+        test_idx  = px.index[i0+train_len : i0+train_len+test_len]
+
+        # Position aus SIG am Ende des Tages -> Fill am nächsten Open
+        sig_train = SIG.loc[train_idx]
+        sig_test  = SIG.loc[test_idx]
+
+        # Vol-Target auf Basis trainierter Ret-Vol (robuster)
+        vol_train = ret_open2open.loc[train_idx]
+        lev_train = vol_target_weights(vol_train, tgt_vol=tgt_vol, lookback=vol_lb)
+        lev_test  = pd.Series(lev_train.iloc[-1], index=test_idx)  # freeze innerhalb Testfenster
+
+        # Positions-Stream im Test: Signal(t-1) * Lev
+        pos_test = (sig_test.shift(1).fillna(0.0) * lev_test).clip(-3,3)
+
+        # Fees per trade (bp)
+        turns = (pos_test - pos_test.shift(1)).abs().fillna(abs(pos_test.iloc[0]))
+        fee = turns * (fee_bp/1e4)
+
+        # PnL @ open-to-open
+        r_test = ret_open2open.loc[test_idx]
+        pnl = pos_test * r_test - fee
+
+        # book-keep
+        eq.loc[test_idx] = (1.0 + pnl).cumprod() * (eq.loc[train_idx][-1] if np.isfinite(eq.loc[train_idx][-1]) else 1.0)
+        pos.loc[test_idx] = pos_test
+        trades += int((turns > 1e-9).sum())
+
+        i0 += test_len
+
+    # Restbereich (ohne Test) mit letzter Position = 0
+    if eq.isna().any():
+        eq = eq.ffill().bfill()
+    if pos.isna().any():
+        pos = pos.fillna(0.0)
+
+    # KPIs
+    rets = eq.pct_change(fill_method=None).fillna(0.0)
+    ann = 252
+    mu  = (1+rets).prod()**(ann/len(rets)) - 1
+    vol = rets.std()*np.sqrt(ann)
+    sharpe = mu/vol if vol>0 else np.nan
+    peak = eq.cummax()
+    dd = (eq/peak - 1.0)
+    maxdd = dd.min()
+
+    kpis = {"CAGR": float(mu), "Vol": float(vol), "Sharpe": float(sharpe),
+            "MaxDD": float(maxdd), "EndEq": float(eq.iloc[-1]), "Trades": int(trades)}
+    return {"equity": eq, "pos": pos, "dd": dd, "kpis": kpis, "params": P}
+
+# ---- 5) Kleines Grid-Tuning (nur Param-Pick auf first train window) ----
+def pick_params(PX: pd.DataFrame,
+                dc_grid=(14,20,30),
+                rsi_lo_grid=(30,35,40),
+                rsi_hi_grid=(60,65,70)) -> Params:
+    # ein kurzes, schnelles Scoring (in-sample)
+    best = None
+    best_s = -1e9
+    # erstes Fenster (1 Jahr)
+    px = PX.copy()
+    openp = px["Open"]
+    ret_open2open = openp.pct_change(fill_method=None).fillna(0.0)
+    train_idx = px.index[:252] if len(px)>=252 else px.index[:int(len(px)*0.7)]
+    for dc in dc_grid:
+        for lo in rsi_lo_grid:
+            for hi in rsi_hi_grid:
+                if lo >= hi: continue
+                P = Params(dc_n=dc, rsi_lo=lo, rsi_hi=hi)
+                sig = build_signal(px, P).loc[train_idx]
+                lev = vol_target_weights(ret_open2open.loc[train_idx], tgt_vol=0.10, lookback=30)
+                pos = (sig.shift(1).fillna(0.)) * lev
+                rets = (pos * ret_open2open.loc[train_idx]).fillna(0.0)
+                mu = (1+rets).prod()**(252/len(rets)) - 1
+                vol = rets.std()*np.sqrt(252)
+                s = mu/vol if vol>0 else -np.inf
+                if s > best_s:
+                    best_s, best = s, P
+    return best or Params()
+
+# ---- 6) Run: Param-Auswahl + WF + Plot ----
+P0 = pick_params(PX)
+out = wf_backtest(PX, P0, train_len=252, test_len=63, tgt_vol=0.10, vol_lb=30, fee_bp=2.0)
+
+eq, dd, pos, kpis = out["equity"], out["dd"], out["pos"], out["kpis"]
+print(f"[WFv2] KPIs  → {kpis} | Params: dc={P0.dc_n}, rsi_lo={P0.rsi_lo}, rsi_hi={P0.rsi_hi}")
+
+# ---- 7) Telemetrie-Plot ----
+fig, axs = plt.subplots(3, 1, figsize=(12, 8), sharex=True)
+axs[0].plot(eq.index, eq.values, label="Equity")
+axs[0].set(title="Equity Curve (WF v2 + VolTarget)", ylabel="Equity")
+axs[0].legend(loc="upper left")
+
+axs[1].plot(dd.index, dd.values, label="Drawdown", alpha=0.9)
+axs[1].fill_between(dd.index, dd.values, 0, alpha=0.2)
+axs[1].set(ylabel="Drawdown")
+
+axs[2].plot(pos.index, pos.values, label="Position (lev*dir)")
+axs[2].axhline(0, lw=1, color='k')
+axs[2].set(ylabel="Position", xlabel="Date")
+axs[2].legend(loc="upper left")
+
+plt.tight_layout()
+plt.show()
+
+# =========================
+# ZELLE 6 — RiskEngine v1
+# CVaR, Vol-Targeting, DD-Ladder, Day-Loss Breaker, Exposure Caps
+# =========================
+import numpy as np, pandas as pd
+from dataclasses import dataclass
+from typing import Optional, Dict, Tuple
+
+def _np(a): return np.asarray(a, dtype=float)
+
+# ---------- utility: rolling stats ----------
+def rolling_vol(ret: pd.Series, win: int = 20) -> pd.Series:
+    r = ret.astype(float)
+    vol = r.rolling(win, min_periods=max(5, win//2)).std()
+    return vol.replace([np.inf, -np.inf], np.nan).fillna(method="bfill").fillna(method="ffill")
+
+def max_drawdown(eq: pd.Series) -> float:
+    cummax = eq.cummax()
+    dd = (eq / cummax) - 1.0
+    return float(dd.min()) if len(eq) else 0.0
+
+def annualize(ret: pd.Series, scale: int = 252) -> Tuple[float,float,float]:
+    r = ret.astype(float).dropna()
+    if r.empty: return 0.0, 0.0, 0.0
+    mu = (1+r).prod()**(scale/len(r)) - 1.0
+    vol = r.std() * np.sqrt(scale)
+    sharpe = 0.0 if vol==0 else mu/vol
+    return float(mu), float(vol), float(sharpe)
+
+# ---------- tail risk: VaR / CVaR ----------
+def hist_var_cvar(ret: pd.Series, alpha: float = 0.01, min_obs: int = 100) -> Tuple[float,float]:
+    """Historical (non-parametric) VaR/CVaR for loss = -ret."""
+    r = ret.astype(float).dropna()
+    if len(r) < min_obs:
+        return np.nan, np.nan
+    losses = -r.values
+    q = np.quantile(losses, 1.0 - alpha)
+    tail = losses[losses >= q]
+    es = tail.mean() if len(tail) else q
+    return float(q), float(es)
+
+def cornish_fisher_var_cvar(ret: pd.Series, alpha: float = 0.01, min_obs: int = 100) -> Tuple[float,float]:
+    """
+    Cornish–Fisher expansion for non-Gaussian VaR with skew/kurt.
+    Returns (VaR, approx ES) for LOSS = -ret.
+    """
+    r = ret.astype(float).dropna()
+    if len(r) < min_obs:
+        return np.nan, np.nan
+    mu, sig = r.mean(), r.std()
+    if sig <= 0: return 0.0, 0.0
+    z = -np.abs(np.sqrt(2)*erfcinv(2*(1-alpha)))  # quantile of N(0,1) for 1-alpha tail
+    S = (r - mu).pow(3).mean() / (sig**3 + 1e-12)
+    K = (r - mu).pow(4).mean() / (sig**4 + 1e-12) - 3.0
+    z_cf = z + (1/6)*(z**2 - 1)*S + (1/24)*(z**3 - 3*z)*K - (1/36)*(2*z**3 - 5*z)*(S**2)
+    var_loss = -(mu + sig * z_cf)  # VaR for loss = -ret
+    # crude ES via CF: integrate tail assuming shifted/scaled normal as proxy
+    # ES_normal = sig * phi(z) / (1-alpha) - mu, we reuse z_cf as proxy
+    phi = np.exp(-0.5*z_cf**2) / np.sqrt(2*np.pi)
+    es_loss = -(mu) + (sig * phi) / max(1e-9, (1-alpha))
+    return float(max(0.0, var_loss)), float(max(0.0, es_loss))
+
+# erfcinv fallback (no SciPy)
+def erfcinv(y):
+    # Winitzki approximation for erfcinv; good enough for tail sizing
+    y = np.clip(_np(y), 1e-12, 2-1e-12)
+    x = np.where(y > 1, 2 - y, y)
+    ln = np.log(x)
+    t = np.sqrt(-2.0*ln)
+    # two-term refinement
+    s = ( ( (0.010328*t + 0.802853)*t + 2.515517) /
+          ( ((0.001308*t + 0.189269)*t + 1.432788)*t + 1.0 ) )
+    s = s - ( (np.log(np.pi) + ln)/ (s + t) )  # small correction
+    return np.where(y > 1, -s, s)
+
+@dataclass
+class RiskParams:
+    target_vol: float = 0.10            # annualized target vol (e.g., 10%)
+    vol_win: int = 20                   # lookback for realized vol (days)
+    alpha: float = 0.01                 # CVaR tail level
+    cvar_mode: str = "hist"             # "hist" or "cf"
+    dd_soft: float = -0.10              # soft DD cap (e.g., -10%)
+    dd_hard: float = -0.20              # hard DD kill (e.g., -20%)
+    day_loss_cap: float = -0.03         # stop trading for the day if < -3%
+    ladder_steps: Tuple[float,...] = (-0.05, -0.10, -0.15)  # DD thresholds
+    ladder_scale: Tuple[float,...] = (0.7, 0.5, 0.3)        # risk scale at each step
+    max_gross: float = 1.5              # cap on gross exposure (|w| sum)
+    max_single: float = 1.0             # cap per instrument |w_i|
+    min_position: float = 0.0           # deadzone around zero
+    fee_per_trade_bp: float = 0.5       # 0.5 bp per turnover unit (example)
+
+class RiskEngine:
+    def __init__(self, params: RiskParams):
+        self.p = params
+        self._day_pnl = 0.0
+        self._eq = 1.0
+        self._peak = 1.0
+
+    def _risk_scale_from_vol(self, realized_vol_ann: float) -> float:
+        tv = max(1e-9, self.p.target_vol)
+        rv = max(1e-9, realized_vol_ann)
+        return float(np.clip(tv/rv, 0.0, 5.0))
+
+    def _risk_scale_from_dd(self, eq_now: float) -> float:
+        self._peak = max(self._peak, eq_now)
+        dd = eq_now/self._peak - 1.0
+        scale = 1.0
+        for thr, sc in zip(self.p.ladder_steps, self.p.ladder_scale):
+            if dd <= thr:
+                scale = min(scale, sc)
+        if dd <= self.p.dd_soft:
+            scale = min(scale, self.p.ladder_scale[-1])
+        return float(np.clip(scale, 0.0, 1.0))
+
+    def _day_loss_breaker(self, day_pnl: float) -> bool:
+        return day_pnl <= self.p.day_loss_cap
+
+    def tail_metrics(self, ret: pd.Series) -> Dict[str, float]:
+        if self.p.cvar_mode == "cf":
+            var, es = cornish_fisher_var_cvar(ret, self.p.alpha)
+        else:
+            var, es = hist_var_cvar(ret, self.p.alpha)
+        return {"VaR": var, "ES": es}
+
+    def apply(self,
+              px: pd.DataFrame,
+              raw_signal: pd.Series,
+              ret_open2open: Optional[pd.Series] = None,
+              freq_scale: int = 252) -> Dict[str, object]:
+        """
+        px: DataFrame with at least 'Close' and 'Open'
+        raw_signal: desired signed exposure in [-1, +1] (pre-risk)
+        ret_open2open: daily returns aligned to px.index (Open→Open preferred)
+        """
+        idx = px.index
+        r = ret_open2open if ret_open2open is not None else px["Close"].pct_change().fillna(0.0)
+        r = r.astype(float).reindex(idx).fillna(0.0)
+
+        # realized vol (rolling) -> annualized
+        vol = rolling_vol(r, self.p.vol_win) * np.sqrt(freq_scale)
+        # init outputs
+        w_raw = raw_signal.astype(float).clip(-1, 1).reindex(idx).fillna(0.0)
+        w = pd.Series(0.0, index=idx)
+        pnl = pd.Series(0.0, index=idx)
+        eq = pd.Series(1.0, index=idx)
+
+        day = None
+        for t in idx:
+            # reset day PnL bucket on day change
+            if (day is None) or (t.date() != day):
+                self._day_pnl = 0.0
+                day = t.date()
+
+            # compute risk multipliers
+            rs_vol = self._risk_scale_from_vol(max(1e-9, float(vol.loc[t]) if pd.notna(vol.loc[t]) else self.p.target_vol))
+            rs_dd  = self._risk_scale_from_dd(self._eq)
+            scale  = np.clip(rs_vol * rs_dd, 0.0, 2.0)
+
+            # apply exposure caps & deadzone
+            wt = w_raw.loc[t] * scale
+            if abs(wt) < self.p.min_position: wt = 0.0
+            wt = float(np.clip(wt, -self.p.max_single, self.p.max_single))
+            # gross cap (single-asset context → trivial; multi-asset: scale by sum|w|)
+            w.loc[t] = wt
+
+            # PnL for the period (simple model: exposure * next open->open return)
+            pnl_t = wt * r.loc[t]
+            # turnover fee approximation (penalize changes in w)
+            if t != idx[0]:
+                turn = abs(w.loc[t] - w.loc[idx[idx.get_loc(t)-1]])
+                pnl_t -= (self.p.fee_per_trade_bp * 1e-4) * turn
+
+            self._eq *= (1.0 + pnl_t)
+            self._day_pnl += pnl_t
+            self._peak = max(self._peak, self._eq)
+            pnl.loc[t] = pnl_t
+            eq.loc[t]  = self._eq
+
+            # HARD stops
+            if self._day_loss_breaker(self._day_pnl) or (self._eq/self._peak - 1.0 <= self.p.dd_hard):
+                # flatten exposure for the rest of the day (simple: current bar to zero)
+                w.loc[t] = 0.0
+
+        # KPIs
+        cagr, vol_ann, sharpe = annualize(pnl, scale=freq_scale)
+        kpis = {
+            "CAGR": cagr, "Vol": vol_ann, "Sharpe": sharpe,
+            "MaxDD": max_drawdown(eq), "EndEq": float(eq.iloc[-1]),
+        }
+        # Tail metrics (use last window)
+        tail = self.tail_metrics(pnl)
+        kpis.update({f"{k}_{int(self.p.alpha*100)}": v for k, v in tail.items()})
+        return {"w": w, "pnl": pnl, "eq": eq, "kpis": kpis, "vol_ann": vol, "params": self.p.__dict__}
+
+# -------- convenience wrapper for our earlier cells --------
+def build_risk_overlay_signal(px: pd.DataFrame) -> pd.Series:
+    """
+    Minimal baseline signal using RSI+Donchian (from Zelle 2),
+    clipped to [-1,+1]. If helpers are missing, fall back to 0.
+    """
+    try:
+        up, dn, mid = donchian(px, n=20)   # from Zelle 2
+        r = rsi(px["Close"], n=14)         # from Zelle 2
+        sig = np.where(px["Close"] > mid,  0.5, 0.0) + np.where(r < 35, 0.5, 0.0)
+        sig -= np.where(px["Close"] < mid, 0.5, 0.0) + np.where(r > 65, 0.5, 0.0)
+        return pd.Series(np.clip(sig, -1, 1), index=px.index)
+    except Exception:
+        return pd.Series(0.0, index=px.index)
+
+# ---------- auto-demo if PX exists ----------
+if 'PX' in globals():
+    print("[Z6] RiskEngine demo running…")
+    # Prefer open→open return; else close→close
+    if 'RET' in globals():
+        ret_oo = RET.reindex(PX.index).fillna(0.0)
+    else:
+        ret_oo = PX["Close"].pct_change().fillna(0.0)
+
+    base_sig = build_risk_overlay_signal(PX)
+    rp = RiskParams(
+        target_vol=0.12, vol_win=20, alpha=0.01, cvar_mode="hist",
+        dd_soft=-0.1, dd_hard=-0.2, day_loss_cap=-0.03,
+        ladder_steps=(-0.05,-0.10,-0.15), ladder_scale=(0.7,0.5,0.3),
+        max_gross=1.5, max_single=1.0, min_position=0.0, fee_per_trade_bp=0.5
+    )
+    RE = RiskEngine(rp)
+    out = RE.apply(PX, base_sig, ret_open2open=ret_oo, freq_scale=252)
+    print(f"[Z6] KPIs → {out['kpis']}")
+else:
+    print("[Z6] RiskEngine v1 ready (no PX found → definitions only).")
+
+# =========================
+# ZELLE 7 — Cleaned Backtest (Zelle 5 mit Fixes)
+# =========================
+import numpy as np, pandas as pd
+import matplotlib.pyplot as plt
+
+# ---- Helper-Wrap für clean index access ----------
+def last_of(series: pd.Series) -> float:
+    return series.iloc[-1] if len(series) else np.nan
+
+# rebuild wf_backtest — wie in Zelle 5, aber sauber:
+def wf_backtest_clean(PX, P, train_len=252, test_len=63, tgt_vol=0.10, vol_lb=30, fee_bp=2.0):
+    close, openp = PX["Close"], PX["Open"]
+    SIG = build_signal(PX, P)
+    ret = openp.pct_change(fill_method=None).fillna(0.0)
+
+    eq = pd.Series(1.0, index=PX.index, name="Equity")
+    pos = pd.Series(0.0, index=PX.index, name="Pos")
+
+    i0 = 0
+    trades = 0
+
+    while i0 + train_len + test_len <= len(PX):
+        train_idx = PX.index[i0 : i0+train_len]
+        test_idx  = PX.index[i0+train_len : i0+train_len+test_len]
+
+        sig_test = SIG.loc[test_idx]
+        lev_train = vol_target_weights(ret.loc[train_idx], tgt_vol=tgt_vol, lookback=vol_lb)
+        lev_test = pd.Series(last_of(lev_train), index=test_idx)
+
+        pos_test = (sig_test.shift(1).fillna(0.0) * lev_test).clip(-3,3)
+        turns = (pos_test - pos_test.shift(1)).abs().fillna(abs(pos_test.iloc[0]))
+        fee = turns * (fee_bp / 1e4)
+        pnl = pos_test * ret.loc[test_idx] - fee
+
+        prev_eq = last_of(eq.loc[train_idx])
+        eq.loc[test_idx] = (1.0 + pnl).cumprod() * (prev_eq if prev_eq == prev_eq else 1.0)
+        pos.loc[test_idx] = pos_test
+        trades += int((turns > 1e-9).sum())
+
+        i0 += test_len
+
+    eq = eq.ffill().bfill()
+    pos = pos.fillna(0.0)
+
+    rets = eq.pct_change(fill_method=None).fillna(0.0)
+    cagr, vol_ann, sharpe = annualize(rets)
+    maxdd = max_drawdown(eq)
+
+    kpis = {
+        "CAGR": cagr, "Vol": vol_ann, "Sharpe": sharpe,
+        "MaxDD": maxdd, "EndEq": float(eq.iloc[-1]), "Trades": trades
+    }
+
+    fig, axs = plt.subplots(3, 1, figsize=(12, 8), sharex=True)
+    axs[0].plot(eq.index, eq.values, label="Equity")
+    axs[0].legend(loc="upper left")
+    axs[0].set_ylabel("Equity")
+
+    dd = eq / eq.cummax() - 1.0
+    axs[1].plot(dd.index, dd.values, label="Drawdown", alpha=0.9)
+    axs[1].fill_between(dd.index, dd.values, 0, alpha=0.2)
+    axs[1].set_ylabel("Drawdown")
+
+    axs[2].plot(pos.index, pos.values, label="Position")
+    axs[2].axhline(0, color='k', lw=1)
+    axs[2].set_ylabel("Position")
+    axs[2].legend(loc="upper left")
+    axs[2].set_xlabel("Date")
+
+    plt.tight_layout()
+    plt.show()
+
+    print(f"[Clean WF] KPIs → {kpis} | Params: dc={P.dc_n}, rsi_lo={P.rsi_lo}, rsi_hi={P.rsi_hi}")
+
+# ---- Run cleaned version (replace previous wf call) ----
+P0 = pick_params(PX)
+wf_backtest_clean(PX, P0)
+
+# =========================
+# ZELLE 7 — Clean PnL/KPIs
+# =========================
+import numpy as np, pandas as pd
+
+def _infer_freq_days(idx: pd.DatetimeIndex) -> float:
+    if len(idx) < 3:
+        return 252.0
+    # Handelstage/Jahr schätzen
+    days = (idx[-1] - idx[0]).days
+    return 252.0 if days <= 0 else 252.0 * (len(idx) / (days/1.0))
+
+def open2open_returns(PX: pd.DataFrame) -> pd.Series:
+    """Open→Open, robust gegen NaNs."""
+    o = PX["Open"].astype(float)
+    ret = o.pct_change(fill_method=None).replace([np.inf,-np.inf], np.nan).fillna(0.0)
+    return ret
+
+def kpis_from_equity(eq: pd.Series, freq_pa: float) -> dict:
+    rets = eq.pct_change().fillna(0.0)
+    T = len(rets) / freq_pa
+    endeq = float(eq.iloc[-1])
+    cagr = (endeq ** (1.0 / max(T, 1e-9))) - 1.0 if endeq > 0 else -1.0
+    vol = rets.std(ddof=0) * np.sqrt(freq_pa)
+    sharpe = (rets.mean() * freq_pa) / (vol + 1e-12)
+    roll_max = eq.cummax()
+    dd = (eq/roll_max - 1.0).min()
+    return {"CAGR": float(cagr), "Vol": float(vol), "Sharpe": float(sharpe),
+            "MaxDD": float(dd), "EndEq": endeq}
+
+def clean_backtest(PX: pd.DataFrame,
+                   signal_func,
+                   risk_scale: float = 1.0,
+                   fee_bps: float = 1.0,         # 1 bp taker + 1 bp misc → adjust as you like
+                   slip_bps: float = 1.0,        # slippage proxy in bps per turnover
+                   cap_leverage: float = 1.0,    # absolute |w| cap
+                   clip_signal: float = 2.0      # raw signal clip before scaling
+                   ) -> dict:
+    """
+    Deterministischer Single-pass Backtest (kein WF), korrektes Timing:
+    Entscheidung @close(t) → PnL @open(t+1).
+    Gebühren/Slippage über Turnover modelliert.
+    """
+    idx = PX.index
+    freq_pa = _infer_freq_days(idx)
+    r_oo = open2open_returns(PX)
+
+    # ---- 1) Signal & Weight (vor Risk) --------------------------------------
+    s = pd.Series(signal_func(PX), index=idx).astype(float)
+    s = s.clip(-clip_signal, clip_signal)
+
+    # Baseline: normiere in [-1,1], dann skaliere
+    if s.abs().max() > 0:
+        s_norm = (s / s.abs().max()).fillna(0.0)
+    else:
+        s_norm = s*0.0
+    w_raw = (risk_scale * s_norm).clip(-cap_leverage, cap_leverage)
+
+    # ---- 2) Execution-Timing: apply next open --------------------------------
+    # Position, die @t entschieden wird, wirkt auf Return von (t→t+1 open)
+    w_exec = w_raw.shift(1).fillna(0.0)
+
+    # ---- 3) Turnover & Costs --------------------------------------------------
+    turnover = w_exec.diff().abs().fillna(w_exec.abs())
+    # Kosten als Bruchteile (bps → fraction)
+    fee = (fee_bps/1e4) * turnover
+    slip = (slip_bps/1e4) * turnover
+    cost = (fee + slip)
+
+    # ---- 4) PnL + Equity ------------------------------------------------------
+    pnl_gross = (w_exec * r_oo).fillna(0.0)
+    pnl_net = pnl_gross - cost
+    eq = (1.0 + pnl_net).cumprod()
+    eq.iloc[0] = 1.0  # sichere Start
+
+    # ---- 5) KPIs --------------------------------------------------------------
+    k = kpis_from_equity(eq, freq_pa=freq_pa)
+    k["VaR_1"] = float(np.nanpercentile(pnl_net.replace([np.inf,-np.inf], np.nan).dropna(), 1)) if len(pnl_net)>20 else 0.0
+    k["ES_1"]  = float(pnl_net.nsmallest(max(1, len(pnl_net)//100)).mean()) if len(pnl_net)>100 else 0.0
+    k["Turnover_pa"] = float(turnover.sum() * (freq_pa/len(turnover))) if len(turnover)>0 else 0.0
+    k["Fees_bp_pa"]  = float(fee.sum() * 1e4 * (freq_pa/len(fee))) if len(fee)>0 else 0.0
+
+    return {"equity": eq, "pnl": pnl_net, "weights": w_exec, "kpis": k}
+
+# --------- Demo-Runner (nutzt dein baseline_signal aus Zelle 3/4, sonst Fallback) ----------
+def _baseline_fallback(PX: pd.DataFrame) -> pd.Series:
+    # Minimaler Donchian+RSI, falls baseline_signal nicht existiert
+    H = PX["High"].rolling(20).max()
+    L = PX["Low"].rolling(20).min()
+    mid = (H+L)/2.0
+    delta = (PX["Close"] - mid)
+    r = 100 - (100/(1 + (PX["Close"].diff().clip(lower=0).rolling(14).mean() /
+                         (-PX["Close"].diff().clip(upper=0).rolling(14).mean()).abs())))
+    r = r.fillna(50)
+    sig = np.where((PX["Close"]>H.shift(1)) & (r>55),  +1,
+          np.where((PX["Close"]<L.shift(1)) & (r<45),  -1, 0))
+    return pd.Series(sig, index=PX.index)
+
+def run_clean_demo():
+    # Holt PX aus globals (dein Loader aus Z4/Z5). Wenn nicht da → synthetisch.
+    if "PX" not in globals():
+        # kleine SYN-Folge, wie in Z4
+        idx = pd.date_range(end=pd.Timestamp.today().normalize(), periods=1200, freq="B")
+        price = pd.Series(100*np.exp(np.cumsum(np.random.normal(0, 0.01, len(idx)))), index=idx)
+        _PX = pd.DataFrame({
+            "Open":  price.shift(1).fillna(method="bfill"),
+            "High":  price.rolling(5, min_periods=1).max(),
+            "Low":   price.rolling(5, min_periods=1).min(),
+            "Close": price
+        })
+        print("[CleanBT] ⚠️ PX nicht gefunden → SYN erzeugt.")
+    else:
+        _PX = PX.copy()
+        print(f"[CleanBT] PX erkannt: {getattr(_PX, 'name', 'DATA')} | Bars: {len(_PX)}")
+
+    # Signalquelle
+    sig_fn = globals().get("baseline_signal", _baseline_fallback)
+
+    res = clean_backtest(
+        _PX, signal_func=sig_fn,
+        risk_scale=1.0,
+        fee_bps=1.0,      # feiner: 0.5–2.0 je nach Venue
+        slip_bps=1.0,
+        cap_leverage=1.0,
+        clip_signal=2.0
+    )
+    print("[CleanBT] KPIs →", res["kpis"])
+    return res
+
+# ---- Auto-Run, damit du sofort Output siehst ----
+_res7 = run_clean_demo()
+equity7 = _res7["equity"]
+
+# =========================
+# ZELLE 8 — DataAdapter v1
+# =========================
+# Quellen:
+#  - Yahoo Finance (EOD): yfinance
+#  - Stooq (EOD, schnell): pandas_datareader (fallback)
+#  - CSV/Parquet aus Drive
+#  - Optional Krypto (spot): ccxt (ohne Keys für Public-Markt-Daten)
+# Einheitlicher Output: DataFrame mit ['Open','High','Low','Close','Volume'] (float), tz-naive Index in UTC-Days
+
+import os, io, sys, datetime as dt
+import numpy as np, pandas as pd
+
+# --- Auto-Install in Colab falls nötig ---
+def _safe_pip(pkg):
+    try:
+        __import__(pkg.split("==")[0].replace("-", "_"))
+    except Exception:
+        print(f"[DataAdapter] installing {pkg} …")
+        !pip -q install {pkg}
+
+try:
+    import yfinance as yf
+except Exception:
+    _safe_pip("yfinance>=0.2.40")
+    import yfinance as yf
+
+try:
+    import pandas_datareader as pdr
+except Exception:
+    _safe_pip("pandas-datareader")
+    import pandas_datareader as pdr
+
+# ccxt optional
+try:
+    import ccxt
+    _HAS_CCXT = True
+except Exception:
+    _HAS_CCXT = False
+
+# --- Cache-Ordner (Drive empfohlen) ---
+_CACHE_DIR = "/content/drive/MyDrive/MHF_project/cache"
+os.makedirs(_CACHE_DIR, exist_ok=True)
+
+def _norm_df(df: pd.DataFrame) -> pd.DataFrame:
+    cols = {c.lower(): c for c in df.columns}
+    # Mappen auf Standard-Namen
+    mapper = {}
+    for want in ["open","high","low","close","volume"]:
+        # finde nächstgelegene Schreibweise
+        for c in df.columns:
+            if c.lower() == want:
+                mapper[c] = want.capitalize()
+    out = df.rename(columns=mapper)
+    # nur gewünschte Spalten
+    keep = ["Open","High","Low","Close","Volume"]
+    for k in keep:
+        if k not in out.columns:
+            out[k] = np.nan
+    out = out[keep].astype(float)
+    # Index auf Tagesfreq, lücken säubern
+    out = out[~out.index.duplicated(keep="last")].sort_index()
+    # NaNs füllen konservativ
+    out = out.replace([np.inf,-np.inf], np.nan).ffill().bfill()
+    # optional: Handelstage only (B-Tage)
+    out.index = pd.DatetimeIndex(out.index).tz_localize(None)
+    out.name = "DATA"
+    return out
+
+def _cache_path(symbol, src, start, end):
+    tag = f"{symbol}_{src}_{str(start)[:10]}_{str(end)[:10]}".replace("/","-").replace(":","-").replace(" ","")
+    return os.path.join(_CACHE_DIR, f"{tag}.parquet")
+
+def load_yahoo(symbol: str, start="2010-01-01", end=None) -> pd.DataFrame:
+    end = end or dt.date.today().isoformat()
+    df = yf.download(symbol, start=start, end=end, progress=False, auto_adjust=False, threads=True)
+    if df is None or len(df) == 0:
+        raise ValueError(f"Yahoo returned empty for {symbol}")
+    # yfinance Spalten heißen oft 'Open','High','Low','Close','Adj Close','Volume'
+    df = df.rename(columns={"Adj Close":"AdjClose"})
+    return _norm_df(df)
+
+def load_stooq(symbol: str, start="2010-01-01", end=None) -> pd.DataFrame:
+    end = end or dt.date.today().isoformat()
+    try:
+        df = pdr.stooq.StooqDailyReader(symbols=symbol, start=pd.to_datetime(start), end=pd.to_datetime(end)).read()
+    except Exception as e:
+        raise ValueError(f"Stooq error: {e}")
+    return _norm_df(df)
+
+def load_csv(path: str) -> pd.DataFrame:
+    if not os.path.exists(path):
+        raise FileNotFoundError(path)
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".parquet":
+        df = pd.read_parquet(path)
+    else:
+        df = pd.read_csv(path)
+    # heuristik: Spaltennamen common cases
+    return _norm_df(df)
+
+def load_ccxt(symbol: str = "BTC/USDT", exchange: str = "binance", timeframe="1d",
+              since: str = "2018-01-01", limit: int = None) -> pd.DataFrame:
+    if not _HAS_CCXT:
+        raise RuntimeError("ccxt not installed. Install with: pip install ccxt")
+    ex = getattr(ccxt, exchange)()
+    ex.load_markets()
+    ms = int(pd.Timestamp(since, tz="UTC").timestamp() * 1000)
+    all_ohlcv = []
+    while True:
+        batch = ex.fetch_ohlcv(symbol, timeframe=timeframe, since=ms, limit=1000)
+        if not batch:
+            break
+        all_ohlcv += batch
+        ms = batch[-1][0] + 1
+        if limit and len(all_ohlcv) >= limit:
+            break
+        # Schutz: große Loops begrenzen
+        if len(all_ohlcv) > 200000:
+            break
+    if not all_ohlcv:
+        raise ValueError("Empty OHLCV from ccxt")
+    df = pd.DataFrame(all_ohlcv, columns=["ts","Open","High","Low","Close","Volume"])
+    df.index = pd.to_datetime(df["ts"], unit="ms", utc=True).tz_convert(None)
+    df = df.drop(columns=["ts"])
+    return _norm_df(df)
+
+def load_px(symbol: str,
+            src: str = "yahoo",
+            start: str = "2015-01-01",
+            end: str | None = None,
+            csv_path: str | None = None,
+            cache: bool = True) -> pd.DataFrame:
+    """
+    Unified loader:
+      src in {"yahoo","stooq","csv","ccxt"}
+      - yahoo: z.B. "^GSPC", "AAPL", "MSFT"
+      - stooq: z.B. "^SPX", "AAPL.US"
+      - csv:   csv_path angeben (CSV/Parquet)
+      - ccxt:  symbol="BTC/USDT", exchange via csv_path-arg (missbraucht), z.B. "binance"
+    """
+    end = end or dt.date.today().isoformat()
+    cp = _cache_path(symbol, src, start, end)
+    if cache and os.path.exists(cp):
+        try:
+            df = pd.read_parquet(cp)
+            df = _norm_df(df)
+            print(f"[DataAdapter] Cache-Hit → {cp} | Bars={len(df)}")
+            return df
+        except Exception:
+            pass
+
+    if src == "yahoo":
+        df = load_yahoo(symbol, start=start, end=end)
+    elif src == "stooq":
+        df = load_stooq(symbol, start=start, end=end)
+    elif src == "csv":
+        assert csv_path is not None, "csv_path required for src='csv'"
+        df = load_csv(csv_path)
+    elif src == "ccxt":
+        ex = csv_path or "binance"
+        df = load_ccxt(symbol=symbol, exchange=ex, timeframe="1d", since=start)
+    else:
+        raise ValueError("Unknown src")
+
+    if cache:
+        try:
+            df.to_parquet(cp)
+            print(f"[DataAdapter] Cache-Save → {cp}")
+        except Exception as e:
+            print(f"[DataAdapter] Cache-Save skipped: {e}")
+    print(f"[DataAdapter] Loaded {symbol} from {src} | Bars={len(df)} | {df.index[0].date()} → {df.index[-1].date()}")
+    return df
+
+# ---- Mini-Demo ----
+try:
+    PX = load_px("^GSPC", src="yahoo", start="2015-01-01")
+    print("[DataAdapter] PX gesetzt: ^GSPC")
+except Exception as e:
+    print(f"[DataAdapter] Yahoo fail ({e}) → versuche stooq …")
+    try:
+        PX = load_px("^SPX", src="stooq", start="2015-01-01")
+        print("[DataAdapter] PX gesetzt: ^SPX (stooq)")
+    except Exception as e2:
+        print(f"[DataAdapter] Stooq fail ({e2}) → bleibt bei SYN.")
+
+from google.colab import drive
+drive.mount('/content/drive')
+
+import os
+os.environ["ALPHAVANTAGE_API_KEY"] = "DEIN_ALPHA_KEY"
+os.environ["TIINGO_API_KEY"]       = "DEIN_TIINGO_KEY"
+os.environ["POLYGON_API_KEY"]      = "DEIN_POLYGON_KEY"
+
+# =========================
+# ZELLE 8b — Multi-API Loader (Polygon → Tiingo → AlphaVantage) mit Fallback & Cache
+# =========================
+import os, logging, datetime as dt
+import pandas as pd, numpy as np
+import requests
+from pathlib import Path
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("multiapi")
+
+ALPHAVANTAGE_API_KEY = os.environ.get("ALPHAVANTAGE_API_KEY")
+TIINGO_API_KEY       = os.environ.get("TIINGO_API_KEY")
+POLYGON_API_KEY      = os.environ.get("POLYGON_API_KEY")
+
+# Empfohlener Cache-Pfad (Drive):
+CACHE_DIR = Path("/content/drive/MyDrive/stock_data_cache")
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+def _norm_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
+    need = ["date","open","high","low","close","volume"]
+    cols = {c.lower(): c for c in df.columns}
+    # erzwinge Spalten
+    for k in need:
+        if k not in cols:
+            if k in df.columns:
+                pass
+    # lower->proper
+    mapper = {}
+    for c in df.columns:
+        lc = c.lower()
+        if lc in ["date","open","high","low","close","volume"]:
+            mapper[c] = lc
+    out = df.rename(columns=mapper)
+    # fehlende Spalten auffüllen
+    for k in ["open","high","low","close","volume"]:
+        if k not in out.columns:
+            out[k] = np.nan
+    # Datum und Index
+    if "date" in out.columns:
+        out["date"] = pd.to_datetime(out["date"]).dt.tz_localize(None)
+        out = out.set_index("date").sort_index()
+    else:
+        # falls kein Datumsfeld
+        out.index = pd.to_datetime(out.index).tz_localize(None)
+    out = out[["open","high","low","close","volume"]].astype(float).rename(
+        columns={"open":"Open","high":"High","low":"Low","close":"Close","volume":"Volume"}
+    )
+    out.index.name = None
+    return out
+
+def _cache_path(symbol: str, start: str, end: str) -> Path:
+    tag = f"{symbol}_{start}_{end}".replace(":","-").replace("/","-").replace(" ","")
+    return CACHE_DIR / f"{tag}.parquet"
+
+def fetch_polygon(symbol: str, start: str, end: str) -> pd.DataFrame:
+    if not POLYGON_API_KEY:
+        raise RuntimeError("Polygon API-Key fehlt.")
+    sym = symbol.upper()
+    url = f"https://api.polygon.io/v2/aggs/ticker/{sym}/range/1/day/{start}/{end}?adjusted=true&sort=asc&limit=50000&apiKey={POLYGON_API_KEY}"
+    r = requests.get(url, timeout=30)
+    if r.status_code != 200:
+        raise RuntimeError(f"Polygon HTTP {r.status_code}")
+    data = r.json()
+    if data.get("results") is None or len(data.get("results",[])) == 0:
+        raise RuntimeError(f"Polygon: keine Daten für {symbol}.")
+    df = pd.DataFrame(data["results"])
+    df["date"] = pd.to_datetime(df["t"], unit="ms")
+    df = df.rename(columns={"o":"open","h":"high","l":"low","c":"close","v":"volume"})
+    df = df[["date","open","high","low","close","volume"]]
+    return _norm_ohlcv(df)
+
+def fetch_tiingo(symbol: str, start: str, end: str) -> pd.DataFrame:
+    if not TIINGO_API_KEY:
+        raise RuntimeError("Tiingo API-Key fehlt.")
+    url = f"https://api.tiingo.com/tiingo/daily/{symbol.lower()}/prices?startDate={start}&endDate={end}&token={TIINGO_API_KEY}"
+    r = requests.get(url, timeout=30)
+    if r.status_code != 200:
+        raise RuntimeError(f"Tiingo HTTP {r.status_code}")
+    data = r.json()
+    if not isinstance(data, list) or len(data) == 0:
+        raise RuntimeError(f"Tiingo: keine Daten für {symbol}.")
+    df = pd.DataFrame(data)
+    # tiingo Felder: date, open, high, low, close, volume
+    return _norm_ohlcv(df)
+
+def fetch_alphavantage(symbol: str) -> pd.DataFrame:
+    if not ALPHAVANTAGE_API_KEY:
+        raise RuntimeError("Alpha Vantage API-Key fehlt.")
+    url = f"https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol={symbol.upper()}&outputsize=full&apikey={ALPHAVANTAGE_API_KEY}"
+    r = requests.get(url, timeout=30)
+    if r.status_code != 200:
+        raise RuntimeError(f"AlphaVantage HTTP {r.status_code}")
+    data = r.json()
+    ts = data.get("Time Series (Daily)")
+    if ts is None or len(ts) == 0:
+        msg = data.get("Note") or data.get("Error Message") or "unbekannter Fehler"
+        raise RuntimeError(f"AlphaVantage: {msg}")
+    df = pd.DataFrame(ts).T
+    df.index.name = "date"
+    df = df.rename(columns=lambda x: x.split(". ")[-1].lower())
+    df = df.reset_index()
+    return _norm_ohlcv(df)
+
+def get_price_data(symbol: str, start: str = "2015-01-01", end: str | None = None,
+                   cache: bool = True, prefer: tuple = ("polygon","tiingo","alphavantage")) -> pd.DataFrame:
+    """
+    Robust: versucht mehrerer Quellen nacheinander.
+    start/end: YYYY-MM-DD
+    """
+    end = end or dt.date.today().isoformat()
+    cp = _cache_path(symbol, start, end)
+    if cache and cp.exists():
+        try:
+            df = pd.read_parquet(cp)
+            # safety normalize
+            df = _norm_ohlcv(df)
+            logging.info(f"[MultiAPI] Cache-Hit: {cp} ({len(df)} Bars)")
+            return df
+        except Exception as e:
+            logging.warning(f"[MultiAPI] Cache-Read fail: {e}")
+
+    last_err = None
+    for src in prefer:
+        try:
+            logging.info(f"[MultiAPI] Versuche {src} für {symbol} …")
+            if src == "polygon":
+                df = fetch_polygon(symbol, start, end)
+            elif src == "tiingo":
+                df = fetch_tiingo(symbol, start, end)
+            elif src == "alphavantage":
+                df = fetch_alphavantage(symbol)
+                # Datumsfenster zuschneiden
+                df = df.loc[(df.index >= pd.to_datetime(start)) & (df.index <= pd.to_datetime(end))]
+            else:
+                raise ValueError(f"Unbekannte Quelle: {src}")
+            if df is None or df.empty:
+                raise RuntimeError(f"{src}: leeres Ergebnis")
+            # Fenster & Ordnung
+            df = df.sort_index()
+            if cache:
+                try:
+                    df.to_parquet(cp)
+                    logging.info(f"[MultiAPI] Cache-Save: {cp}")
+                except Exception as e:
+                    logging.warning(f"[MultiAPI] Cache-Save skip: {e}")
+            logging.info(f"[MultiAPI] OK {src} → Bars={len(df)} | {df.index[0].date()} → {df.index[-1].date()}")
+            return df
+        except Exception as e:
+            last_err = e
+            logging.warning(f"[MultiAPI] {src} fail → {e}")
+            continue
+
+    raise RuntimeError(f"Alle Quellen fehlgeschlagen für {symbol}. Letzter Fehler: {last_err}")
+
+# -------- Mini-Demo (setzt globales PX) --------
+try:
+    # Beispiel: AAPL seit 2018
+    df_multi = get_price_data("AAPL", start="2018-01-01")
+    PX = df_multi.rename_axis(None)
+    print("[8b] PX aus Multi-API gesetzt: AAPL |", len(PX), "Bars")
+except Exception as e:
+    print("[8b] Hinweis:", e, "→ Du kannst später manuell get_price_data(...) aufrufen.")
+
+# =========================
+# ZELLE 9 — RiskEngine v2
+# =========================
+# Features:
+#  - Volatility Targeting (EWMA-RealVol) auf jährliche Ziel-Vol (z.B. 10%)
+#  - Position Scaling + Leverage-Cap
+#  - Day-Loss Breaker (Circuit Breaker)
+#  - Drawdown-Kaskade (Soft/Hard Caps mit stufenweiser Reduktion)
+#  - Fees & Slippage (bps)
+#  - Idempotente Orders (Positionspfad deterministisch)
+#  - Nutzt baseline_signal(PX) wenn vorhanden, sonst Fallback (Donchian+RSI)
+
+import numpy as np, pandas as pd
+
+# ---------- Helper ----------
+def _ann_factor(freq="D"):
+    return {"D":252, "B":252, "H":252*6.5, "W":52, "M":12}.get(freq, 252)
+
+def _ewma_vol(ret, span=20, freq="D"):
+    # Realisierte (close-to-close) Tages-Vol, annualisiert
+    # robust: NaNs entfernen, Inf -> NaN, dann ffill
+    r = pd.Series(ret).replace([np.inf,-np.inf], np.nan).fillna(0.0)
+    var = r.pow(2).ewm(span=span, adjust=False).mean()
+    vol = np.sqrt(var * _ann_factor(freq))
+    return vol
+
+def _kpis_from_equity(eq, ret):
+    ann = _ann_factor("D")
+    pnl = ret.fillna(0.0)
+    cagr = (eq.iloc[-1] / eq.iloc[0]) ** (ann / len(eq)) - 1.0
+    vol  = pnl.std() * np.sqrt(ann)
+    sharpe = (pnl.mean() * ann) / (vol + 1e-12)
+    dd = (eq/eq.cummax() - 1.0).min()
+    # 1% VaR/ES auf Tagesbasis
+    q = 0.01
+    var = pnl.quantile(q)
+    es  = pnl[pnl <= var].mean() if (pnl <= var).any() else var
+    return dict(CAGR=float(cagr), Vol=float(vol), Sharpe=float(sharpe),
+                MaxDD=float(dd), EndEq=float(eq.iloc[-1]),
+                VaR_1=float(var), ES_1=float(es))
+
+def _trade_returns_from_signal(PX: pd.DataFrame,
+                               sig: pd.Series,
+                               fee_bps: float = 0.5,
+                               slippage_bps: float = 0.5):
+    """
+    Fill-Regel: Entscheidung @ t (close) -> Fill @ t+1 (open).
+    PnL ~ Position_{t} * (Open_{t+1}/Open_{t} - 1)  - Costs beim Positionswechsel.
+    """
+    O = PX["Open"].astype(float)
+    ret_oo = O.pct_change(fill_method=None).fillna(0.0)  # FutureWarning-safe
+    sig = sig.reindex(PX.index).fillna(0.0).clip(-1.0, 1.0)
+    # Positionswechselkosten (Turnover):
+    turnover = sig.diff().abs().fillna(0.0)
+    costs = (fee_bps + slippage_bps) * 1e-4 * turnover
+    # PnL (lag the position to respect next-open fill)
+    pos = sig.shift(1).fillna(0.0)
+    pnl = pos * ret_oo - costs
+    return pnl, turnover
+
+# ---------- Fallback-Strategie (falls baseline_signal nicht existiert) ----------
+def _donchian(PX, n=20):
+    hi = PX["High"].rolling(n, min_periods=n).max()
+    lo = PX["Low" ].rolling(n, min_periods=n).min()
+    mid = (hi+lo)/2.0
+    return hi, lo, mid
+
+def _rsi(close, n=14):
+    r = close.diff()
+    up = r.clip(lower=0.0)
+    dn = -r.clip(upper=0.0)
+    rs = up.ewm(alpha=1.0/n, adjust=False).mean() / (dn.ewm(alpha=1.0/n, adjust=False).mean() + 1e-12)
+    return 100.0 - (100.0 / (1.0 + rs))
+
+def _fallback_signal(PX):
+    dc_up, dc_dn, dc_mid = _donchian(PX, 20)
+    r = _rsi(PX["Close"], 14)
+    s_bo = ((PX["Close"] > dc_up).astype(int) - (PX["Close"] < dc_dn).astype(int))
+    s_rsi = ((r < 30).astype(int) - (r > 70).astype(int))
+    s = 0.6*s_bo + 0.4*s_rsi
+    return s.clip(-1,1)
+
+def _get_signal(PX):
+    if "baseline_signal" in globals():
+        try:
+            return baseline_signal(PX).clip(-1,1)
+        except Exception:
+            pass
+    return _fallback_signal(PX)
+
+# ---------- Risk Overlay ----------
+def risk_overlay(PX: pd.DataFrame,
+                 raw_sig: pd.Series,
+                 target_vol_ann: float = 0.10,
+                 vol_span: int = 20,
+                 lev_cap: float = 2.0,
+                 day_loss_cap: float = 0.02,   # 2% Tagesverlust-Stop
+                 dd_soft: float = 0.10,        # -10% → 50% Size
+                 dd_hard: float = 0.20,        # -20% → Flat
+                 fee_bps: float = 0.5,
+                 slippage_bps: float = 0.5):
+    """
+    Gibt zurück:
+      eq (Equity), pnl (tägliche PnL), sig_final (Positionspfad nach Risk),
+      meta (dict mit Turnover, Fees, Breaker-Events etc.)
+    """
+    idx = PX.index
+    raw = raw_sig.reindex(idx).fillna(0.0).clip(-1,1)
+
+    # Vol-Targeting: scale = min(lev_cap, target/realized)
+    # Realisierte Vol aus Open-to-Open ret
+    O = PX["Open"].astype(float)
+    ret_oo = O.pct_change(fill_method=None).fillna(0.0)
+    real_vol = _ewma_vol(ret_oo, span=vol_span, freq="D").reindex(idx).fillna(method="bfill").fillna(method="ffill")
+    scale = (target_vol_ann / (real_vol.replace(0.0, np.nan))).clip(0.0, lev_cap).fillna(0.0)
+
+    # Drawdown-Tracker online
+    eq = pd.Series(1.0, index=idx, dtype=float)
+    sig_final = pd.Series(0.0, index=idx, dtype=float)
+    pnl = pd.Series(0.0, index=idx, dtype=float)
+    breaker = pd.Series(False, index=idx)
+
+    # Idempotentes Durchlaufen (deterministisch):
+    pos_prev = 0.0
+    eq_prev = 1.0
+    day_pnl_acc = 0.0
+    rolling_high = 1.0
+
+    for t in range(len(idx)):
+        i = idx[t]
+        # DD % relativ zum Rolling High (bis Vortag)
+        dd = (eq_prev/rolling_high) - 1.0
+
+        # DD-Kaskade → Größen-Faktor
+        if dd <= -dd_hard:
+            dd_factor = 0.0          # Flat (Hard)
+        elif dd <= -dd_soft:
+            dd_factor = 0.5          # halbieren (Soft)
+        else:
+            dd_factor = 1.0
+
+        # Day-Loss Breaker auf heutiger Zwischen-PnL
+        if day_pnl_acc <= -day_loss_cap:
+            brk = True
+        else:
+            brk = False
+
+        # finale Zielgröße heute
+        size_today = raw.iloc[t] * float(scale.iloc[t]) * dd_factor
+        if brk:
+            size_today = 0.0
+        size_today = float(np.clip(size_today, -lev_cap, lev_cap))
+
+        sig_final.iloc[t] = size_today
+
+        # PnL von t: pos_{t-1} * ret_oo_t  - Kosten bei Positionswechsel heute
+        if t == 0:
+            r = 0.0
+            turnover = abs(size_today - 0.0)
+        else:
+            r = float(ret_oo.iloc[t])
+            turnover = abs(size_today - pos_prev)
+
+        costs = (fee_bps + slippage_bps) * 1e-4 * turnover
+        pnl_t = pos_prev * r - costs
+
+        day_pnl_acc = day_pnl_acc + pnl_t
+
+        # Equity
+        eq_now = eq_prev * (1.0 + pnl_t)
+        pnl.iloc[t] = pnl_t
+        eq.iloc[t] = eq_now
+        breaker.iloc[t] = brk
+
+        # Tagesreset (wenn nächster Tag anbricht → hier Daily-Daten: reset bei nächster Schleife erkannt),
+        # wir resetten beim Tagwechsel explizit:
+        # Da Index daily ist, resetten wir am Loop-Anfang, wenn Datum != vorher (hier implicit, also manuell am Ende):
+        # Erkennen Tagwechsel: auf Daily nicht nötig → reset am Ende jeder Iteration
+        day_pnl_acc_next = day_pnl_acc
+        # Reset für nächste Schleife (neuer "Tag")
+        day_pnl_acc = 0.0
+
+        # State update
+        pos_prev = size_today
+        eq_prev = eq_now
+        rolling_high = max(rolling_high, eq_now)
+
+    meta = {
+        "Turnover_pa": float(sig_final.diff().abs().sum() * (_ann_factor("D") / len(sig_final))),
+        "Fees_bp_pa":  float((sig_final.diff().abs().sum()) * (0.5 + 0.5)),  # Näherung: Summe bps pro Jahr
+        "Breaker_days": int(breaker.sum())
+    }
+    return eq, pnl, sig_final, meta
+
+# ---------- Run Overlay auf vorhandenes PX ----------
+assert "PX" in globals() and isinstance(PX, pd.DataFrame), "PX fehlen – bitte Zelle 8 laufen lassen."
+sig_raw = _get_signal(PX)
+
+# Default-Parameter (du kannst die Zahlen unten ändern)
+params = dict(
+    target_vol_ann = 0.10,  # 10% Ziel-Vol
+    vol_span       = 20,
+    lev_cap        = 2.0,
+    day_loss_cap   = 0.02,  # 2% Tagesverlust
+    dd_soft        = 0.10,
+    dd_hard        = 0.20,
+    fee_bps        = 0.5,
+    slippage_bps   = 0.5
+)
+
+eq, pnl, sig_final, meta = risk_overlay(PX, sig_raw, **params)
+k = _kpis_from_equity(eq, pnl)
+k_all = {**k, **meta}
+
+print(f"[RiskOverlay] KPIs → {k_all}")
+display(pd.DataFrame([k_all]))
+
+# =========================
+# ZELLE 9 — Hermetic Analytics v2
+# =========================
+import numpy as np, pandas as pd, math, time
+from numpy.linalg import slogdet
+
+def _z9_log(msg):
+    ts = time.strftime("[%H:%M:%S]")
+    print(f"{ts} {msg}")
+
+# ---------- 1) Robust Permutation Entropy (Bandt–Pompe) ----------
+def permutation_entropy(x: pd.Series, m: int = 3, tau: int = 1) -> float:
+    """
+    Liefert PE in [0,1]. Stabil und ohne np.math-Fehler.
+    m: Musterlänge (3..7 praktikabel), tau: Delay.
+    """
+    vals = np.asarray(x.values, dtype=float)
+    n = len(vals) - tau*(m-1)
+    if n <= 10:
+        return 1.0
+    # Musterhäufigkeiten
+    pats = {}
+    for i in range(n):
+        w = vals[i:i+tau*m:tau]
+        order = tuple(np.argsort(w))
+        pats[order] = pats.get(order, 0) + 1
+    p = np.array(list(pats.values()), dtype=float)
+    p /= p.sum()
+    H = -np.sum(p * np.log(p + 1e-12))
+    Hmax = math.log(math.factorial(m))  # ✅ korrekt aus math
+    return float(H / Hmax)
+
+# ---------- 2) Hurst-Exponent via R/S (log-log Slopes) ----------
+def hurst_rs(x: pd.Series, min_win: int = 16, max_win: int = 512, num: int = 12) -> float:
+    """
+    Klassische R/S-Schätzung: H≈0.5 Random Walk; >0.5 persistent; <0.5 anti-persistent.
+    Nutzt logarithmische Fenstergrößen.
+    """
+    arr = np.asarray(x.values, dtype=float)
+    arr = arr - np.nanmean(arr)
+    # Fenstergrößen wählen
+    wins = np.unique(np.round(np.geomspace(min_win, min(max_win, len(arr)//2), num=num)).astype(int))
+    RS, NN = [], []
+    for w in wins:
+        if w < 8:
+            continue
+        k = len(arr) // w
+        if k < 2:
+            continue
+        # Segmentiere
+        segs = arr[:k*w].reshape(k, w)
+        # R/S pro Segment
+        rs_vals = []
+        for s in segs:
+            s = s - s.mean()
+            y = np.cumsum(s)
+            R = y.max() - y.min()
+            S = s.std(ddof=1)
+            if S <= 1e-12:
+                continue
+            rs_vals.append(R / S)
+        if len(rs_vals) == 0:
+            continue
+        RS.append(np.mean(rs_vals))
+        NN.append(w)
+    if len(RS) < 2:
+        return 0.5
+    # lineare Regression auf log-log
+    X = np.log(NN); Y = np.log(RS)
+    H = float(np.polyfit(X, Y, 1)[0])  # Steigung
+    return H
+
+# ---------- 3) O-Information (Gaussian Approximation) ----------
+def _gauss_entropy_cov(cov: np.ndarray) -> float:
+    """Differentialentropie multivariat normal: H = 0.5*ln((2πe)^n detΣ)."""
+    n = cov.shape[0]
+    sign, logdet = slogdet(cov)
+    if sign <= 0 or not np.isfinite(logdet):
+        # leichte Regularisierung
+        eps = 1e-8
+        sign, logdet = slogdet(cov + eps*np.eye(n))
+    return 0.5 * (n * (1.0 + math.log(2.0 * math.pi)) + logdet)
+
+def o_information_gauss(df: pd.DataFrame) -> float:
+    """
+    O = TC - DTC (Rosas et al.) unter Gaussian-Approx.
+    TC = Σ H(Xi) - H(X)
+    DTC = Σ H(X_{-i}) - (n-1) H(X)
+    O>0 → redundanz-lastig, O<0 → synergie-lastig.
+    """
+    X = df.replace([np.inf, -np.inf], np.nan).dropna()
+    if X.shape[0] < 10 or X.shape[1] < 3:
+        return 0.0
+    # Standardisieren (z=Score)
+    X = (X - X.mean()) / (X.std(ddof=1) + 1e-12)
+    cov = np.cov(X.values, rowvar=False)
+    n = cov.shape[0]
+    H_all = _gauss_entropy_cov(cov)
+    H_sum_marg = 0.0
+    H_sum_dropi = 0.0
+    for i in range(n):
+        H_sum_marg += _gauss_entropy_cov(np.array([[cov[i, i]]]))
+        mask = [j for j in range(n) if j != i]
+        H_sum_dropi += _gauss_entropy_cov(cov[np.ix_(mask, mask)])
+    TC = H_sum_marg - H_all
+    DTC = H_sum_dropi - (n - 1) * H_all
+    return float(TC - DTC)
+
+# ---------- 4) Hermetic Resonance Score (Multi-cycle φ-gewichtet) ----------
+def hermetic_resonance(index_like, length: int, periods=(7, 14, 30, 72, 144, 365)) -> pd.Series:
+    """
+    Baut einen Resonanzscore aus Sin/Cos-Basen der angegebenen Perioden.
+    Gewichte ~ Fibonacci/φ; Output via tanh in [-1, +1].
+    """
+    idx = pd.to_datetime(index_like)
+    t = (idx - idx[0]).days.values.astype(float)
+    # φ-basierte Gewichte (normiert)
+    raw_w = np.array([0.236, 0.382, 0.618, 1.0, 1.618, 2.618], dtype=float)[:len(periods)]
+    w = raw_w / raw_w.sum()
+    acc = np.zeros_like(t, dtype=float)
+    for wi, P in zip(w, periods):
+        if P <= 1:
+            continue
+        acc += wi * (np.cos(2*np.pi*t / P) + 0.5*np.sin(2*np.pi*t / P))
+    # leichte Glättung über ein φ-Fenster
+    win = max(3, int(round(0.618 * (len(periods) + 3))))
+    s = pd.Series(acc, index=idx).rolling(win, min_periods=1).mean()
+    # auf [-1,1] squashen
+    s = np.tanh(s / (np.std(s.values) + 1e-12))
+    return s.tail(length)
+
+# ---------- 5) lokale, konfliktfreie Indikatoren (falls frühere Zellen fehlen) ----------
+def _rsi_local(close: pd.Series, n: int = 14) -> pd.Series:
+    d = close.diff()
+    up = d.clip(lower=0.0); dn = (-d).clip(lower=0.0)
+    au = up.ewm(alpha=1/n, adjust=False).mean()
+    ad = dn.ewm(alpha=1/n, adjust=False).mean()
+    rs = au / (ad + 1e-12)
+    return 100.0 - (100.0 / (1.0 + rs))
+
+def _donchian_local(high: pd.Series, low: pd.Series, n: int = 20):
+    up = high.rolling(n, min_periods=1).max()
+    dn = low.rolling(n, min_periods=1).min()
+    mid = (up + dn) / 2.0
+    return up, dn, mid
+
+# ---------- 6) Runner: berechnet Diagnostics & Meta-KPIs ----------
+def z9_run(PX: pd.DataFrame, base_signal_func=None, symbol: str = None) -> dict:
+    """
+    Erwartet PX mit Spalten: ['Open','High','Low','Close'] und DatetimeIndex.
+    Nutzt optional deine baseline_signal(PX) als Vergleich.
+    """
+    assert isinstance(PX, pd.DataFrame) and {"Open","High","Low","Close"}.issubset(PX.columns), \
+        "PX muss OHLC-Spalten enthalten."
+    PX = PX.sort_index()
+    symbol = symbol or getattr(PX, "name", "DATA")
+    idx = PX.index
+
+    # Returns (clean)
+    ret_oo = PX["Open"].pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan).fillna(0.0)
+
+    # Diagnostik-Zeitreihen
+    rsi14 = _rsi_local(PX["Close"], 14)
+    dc_up, dc_dn, dc_mid = _donchian_local(PX["High"], PX["Low"], 20)
+    dc_width = (dc_up - dc_dn) / (PX["Close"].rolling(20, min_periods=1).mean() + 1e-12)
+
+    # Kernmaße (letzter Wert)
+    H = hurst_rs(PX["Close"])
+    PE = permutation_entropy(PX["Close"].pct_change(fill_method=None).dropna(), m=4, tau=1)
+
+    # O-Information über mehrere Features (Gaussian approx)
+    feat = pd.DataFrame({
+        "ret": ret_oo,
+        "rsi": (rsi14 - 50.0) / 50.0,
+        "dcw": dc_width,
+        "vol20": PX["Close"].pct_change(fill_method=None).rolling(20).std()
+    }, index=idx).dropna()
+    Oinfo = o_information_gauss(feat) if feat.shape[0] > 60 else 0.0
+
+    # Hermetic Resonance (gleiche Länge wie PX; nutzt Index-Tage)
+    HRES = hermetic_resonance(idx, length=len(idx))
+
+    # Optional: Baseline-Signal evaluieren (flache, einfache Equity)
+    base_summary = {}
+    if callable(base_signal_func):
+        sig = pd.Series(base_signal_func(PX), index=idx).clip(-1, 1).fillna(0.0)
+        # naive execution: signal at close -> next open return
+        pnl = sig.shift(1).fillna(0.0) * ret_oo.fillna(0.0)
+        eq = (1.0 + pnl).cumprod()
+        dd = eq / eq.cummax() - 1.0
+        vol = pnl.std() * np.sqrt(252.0)
+        cagr = (eq.iloc[-1] ** (252.0 / max(1, len(eq)))) - 1.0
+        sharpe = (pnl.mean() * np.sqrt(252.0)) / (vol + 1e-12)
+        base_summary = {
+            "Base_CAGR": float(cagr),
+            "Base_Sharpe": float(sharpe),
+            "Base_MaxDD": float(dd.min()),
+            "Base_EndEq": float(eq.iloc[-1])
+        }
+
+    # Ergebnis-Paket
+    kpis = {
+        "Hurst_RS": float(H),
+        "PermEntropy": float(PE),
+        "O_info": float(Oinfo),
+        "HermeticRes_last": float(HRES.iloc[-1]),
+    }
+    kpis.update(base_summary)
+
+    _z9_log(f"[Z9] {symbol} → H={kpis['Hurst_RS']:.3f} | PE={kpis['PermEntropy']:.3f} | "
+            f"O={kpis['O_info']:.3f} | H-Res≈{kpis['HermeticRes_last']:.3f}")
+    return {
+        "kpis": kpis,
+        "series": {
+            "ret_oo": ret_oo,
+            "rsi14": rsi14,
+            "donch_mid": dc_mid,
+            "dc_width": dc_width,
+            "hermetic_res": HRES
+        },
+        "features_used_for_O": feat
+    }
+
+# ---------- 7) Demo-Aufruf ----------
+try:
+    # nutzt dein globales PX; baseline_signal ist optional vorhanden
+    demo = z9_run(PX, base_signal_func=baseline_signal if 'baseline_signal' in globals() else None,
+                  symbol=getattr(PX, 'name', 'DATA'))
+    # kleine Vorschau
+    _z9_log(f"[Z9] KPIs → {demo['kpis']}")
+except Exception as e:
+    _z9_log(f"[Z9] Hinweis: {e}. Bitte PX (OHLC) bereitstellen.")
+
+# =========================
+# ZELLE 10b — ORCHESTRATOR (kanonisch & hermetisch) — FIXED
+# Mixture-of-Experts • Regime (Hurst/PE/O-info) • Risk (EWMA) • PI²-Style Check
+# =========================
+import numpy as np, pandas as pd, math
+from dataclasses import dataclass
+from typing import Dict, Optional, Tuple
+
+def z10b_log(msg): print(f"[Z10b] {msg}")
+
+# ---------- Kanonische Indikatoren ----------
+def atr_wilder(high: pd.Series, low: pd.Series, close: pd.Series, n: int=14, ema: bool=True) -> pd.Series:
+    prev_c = close.shift(1)
+    tr = pd.concat([
+        (high - low).abs(),
+        (high - prev_c).abs(),
+        (low  - prev_c).abs()
+    ], axis=1).max(axis=1)
+    if ema:
+        return tr.ewm(alpha=1/n, adjust=False).mean().rename("ATR")
+    return tr.rolling(n, min_periods=1).mean().rename("ATR")
+
+def rsi_ema(close: pd.Series, n:int=14) -> pd.Series:
+    d = close.diff()
+    up = d.clip(lower=0).ewm(alpha=1/n, adjust=False).mean()
+    dn = (-d.clip(upper=0)).ewm(alpha=1/n, adjust=False).mean()
+    rs = up / (dn.replace(0,np.nan))
+    return (100 - 100/(1+rs)).ffill().bfill().rename(f"RSI{n}")
+
+def donchian_chan(high: pd.Series, low: pd.Series, n:int=20) -> Tuple[pd.Series,pd.Series,pd.Series]:
+    up = high.rolling(n, min_periods=1).max().rename("DC_up")
+    dn = low.rolling(n,  min_periods=1).min().rename("DC_dn")
+    mid = ((up+dn)/2).rename("DC_mid")
+    return up,dn,mid
+
+# ---------- Info-/Regime-Sensorik ----------
+def hurst_rs(close: pd.Series, w:int=256) -> float:
+    x = close.dropna().values[-w:]
+    if x.size < 16: return 0.5
+    y = x - x.mean()
+    Z = y.cumsum()
+    R = Z.max() - Z.min()
+    S = y.std() + 1e-12
+    return float(np.log((R+1e-12)/S)/np.log(len(x)))
+
+def permutation_entropy(x: pd.Series, m:int=5, delay:int=1, w:int=256) -> float:
+    vals = x.dropna().values[-w:]
+    if len(vals) < m*delay+10: return 1.0
+    counts = {}
+    for i in range(len(vals)-(m-1)*delay):
+        pat = tuple(np.argsort(vals[i:i+m*delay:delay]))
+        counts[pat] = counts.get(pat,0)+1
+    p = np.array(list(counts.values()), dtype=float); p /= p.sum()
+    H = -np.sum(p*np.log(p+1e-12))
+    Hmax = math.log(math.factorial(m))          # ✅ kein np.math
+    return float(H/Hmax)
+
+def o_information(df: pd.DataFrame, cols=("Close","High","Low"), w:int=256) -> float:
+    sub = df[list(cols)].dropna().tail(w)
+    if len(sub)<32: return 0.0
+    C = np.cov(sub.values.T)
+    from numpy.linalg import slogdet
+    signF, logdetF = slogdet(C + 1e-12*np.eye(C.shape[0]))
+    H_full = 0.5*logdetF
+    H_sum  = 0.5*np.sum(np.log(np.diag(C)+1e-12))
+    TC = H_sum - H_full
+    off = C - np.diag(np.diag(C))
+    DTC = 0.5*np.log1p(np.abs(off).sum()/(np.diag(C).sum()+1e-12))
+    return float(TC - DTC)
+
+def hermetic_resonance(idx: pd.Index, base=(7,14,30,72,144,365)) -> pd.Series:
+    t = np.arange(len(idx)); phi = (np.sqrt(5)-1)/2
+    res = np.zeros_like(t, dtype=float)
+    for k,per in enumerate(base):
+        res += np.cos(2*np.pi*(t/(per+1e-9) + phi*k))
+    return pd.Series(np.tanh(res/len(base)), index=idx, name="HermRes")
+
+# ---------- Agents (Mixture-of-Experts) ----------
+@dataclass
+class AgentOut:
+    sig:  pd.Series
+    conf: pd.Series
+    name: str
+
+def ag_trend_dc(PX: pd.DataFrame, n:int=20) -> AgentOut:
+    up,dn,mid = donchian_chan(PX["High"], PX["Low"], n)
+    s = pd.Series(0.0, index=PX.index)
+    s = np.where(PX["Close"]>up, +1.0, s)
+    s = np.where(PX["Close"]<dn, -1.0, s)
+    s = pd.Series(s, index=PX.index, dtype=float)
+    span = (up-dn).replace(0,np.nan)
+    conf = ((PX["Close"]-mid).abs()/span).clip(0,1).fillna(0.0)
+    return AgentOut(s.rename("sig_trend"), conf.rename("conf_trend"), "Trend_DC")
+
+def ag_meanrev_rsi(PX: pd.DataFrame, lo:int=30, hi:int=70) -> AgentOut:
+    r = rsi_ema(PX["Close"], 14)
+    s = pd.Series(0.0, index=PX.index)
+    s = np.where(r<lo, +1.0, s)
+    s = np.where(r>hi, -1.0, s)
+    s = pd.Series(s, index=PX.index, dtype=float)
+    conf = (1 - (np.abs(r-50)/50)).clip(0,1)
+    return AgentOut(s.rename("sig_mr"), conf.rename("conf_mr"), "MeanRev_RSI")
+
+def ag_vol_breakout(PX: pd.DataFrame, k:float=1.5, n:int=14) -> AgentOut:
+    a = atr_wilder(PX["High"], PX["Low"], PX["Close"], n)
+    upper = PX["Open"] + k*a
+    lower = PX["Open"] - k*a
+    s = pd.Series(0.0, index=PX.index)
+    s = np.where(PX["High"]>=upper, +1.0, s)
+    s = np.where(PX["Low"] <=lower, -1.0, s)
+    s = pd.Series(s, index=PX.index, dtype=float)
+    conf = (a / (PX["Close"].rolling(100).std()+1e-12)).clip(0,1).fillna(0.0)
+    return AgentOut(s.rename("sig_vbo"), conf.rename("conf_vbo"), "Vol_Breakout")
+
+def _softmax(x, temp=1.0):
+    x = np.array(x, dtype=float); x -= x.max()
+    e = np.exp(x/temp); return e/(e.sum()+1e-12)
+
+class TrustGate:
+    def __init__(self, alpha=0.05): self.alpha=alpha; self.ew=dict()
+    def update(self, name:str, pnl: pd.Series):
+        hits = (np.sign(pnl).replace(0,np.nan)>0).astype(float).mean(skipna=True)
+        prev = self.ew.get(name, 0.5)
+        self.ew[name] = (1-self.alpha)*prev + self.alpha*(0.5 if np.isnan(hits) else hits)
+    def weight(self, name:str) -> float: return float(np.clip(self.ew.get(name,0.5), 0.1, 0.9))
+
+def fuse(outs: Dict[str,AgentOut], regime_bias: float=0.0, trust: Optional[TrustGate]=None) -> pd.Series:
+    idx = next(iter(outs.values())).sig.index
+    W = pd.DataFrame(0.0, index=idx, columns=outs.keys())
+    S = pd.DataFrame(0.0, index=idx, columns=outs.keys())
+    for n,a in outs.items():
+        S[n] = a.sig
+        base = a.conf.clip(0,1)
+        tw = trust.weight(n) if trust else 0.5
+        W[n] = 0.67*base + 0.33*tw
+    if regime_bias!=0.0:
+        if "Trend_DC" in W:   W["Trend_DC"]   *= (1 + max(0, regime_bias))
+        if "MeanRev_RSI" in W:W["MeanRev_RSI"]*= (1 + max(0,-regime_bias))
+    W = (W.T/(W.sum(axis=1)+1e-12)).T
+    return (S*W).sum(axis=1).clip(-1,1).rename("sig_fused")
+
+# ---------- Execution & Risk (FIXED Open→Open) ----------
+def exec_open2open(PX: pd.DataFrame, sig: pd.Series, fees_bp=1.0, slip_bp=0.5) -> pd.Series:
+    """
+    Korrekte Open→Open-Logik:
+      ret_t = Open_t / Open_{t-1} - 1
+      PnL_t = pos_{t-1} * ret_t   mit pos_{t-1} = sig_{t-1} (nach Risk)
+    """
+    idx = PX.index
+    sig = pd.Series(sig).reindex(idx).fillna(0.0).clip(-1,1)
+    ret_oo = PX["Open"].astype(float).pct_change(fill_method=None).fillna(0.0)
+    pos = sig.shift(1).fillna(0.0)
+    turnover = pos.diff().abs().fillna(pos.abs())
+    cost = (fees_bp + slip_bp) * 1e-4 * turnover
+    pnl = (pos * ret_oo).fillna(0.0) - cost
+    return pnl.rename("pnl")
+
+class RiskOverlay_EWMA:
+    def __init__(self, lam:float=0.94, target_ann_vol:float=0.15, lev_cap:float=3.0):
+        self.lam, self.target, self.cap = lam, target_ann_vol, lev_cap
+    def _ewma_vol(self, r: pd.Series) -> pd.Series:
+        v = []; s2=0.0
+        for x in r.fillna(0.0).values:
+            s2 = self.lam*s2 + (1-self.lam)*x*x
+            v.append(np.sqrt(s2))
+        return pd.Series(v, index=r.index).replace(0, np.nan)
+    def apply(self, PX: pd.DataFrame, sig: pd.Series) -> pd.Series:
+        r_oo = PX["Open"].pct_change(fill_method=None).fillna(0.0)
+        vol = self._ewma_vol(r_oo)
+        scale = (self.target / (vol*np.sqrt(252))).clip(0, self.cap).fillna(0.0)
+        return (pd.Series(sig, index=PX.index).fillna(0.0) * scale).clip(-self.cap, self.cap).rename("sig_risked")
+
+# ---------- Orchestrator ----------
+def ultra_orchestrate(PX: pd.DataFrame, cfg: Dict=None, pi2: bool=False, seed:int=42):
+    np.random.seed(seed); cfg = cfg or {}
+    H  = hurst_rs(PX["Close"]); PE = permutation_entropy(PX["Close"])
+    Oi = o_information(PX, cols=("Close","High","Low")); HR = hermetic_resonance(PX.index)
+    regime_bias = float(np.clip((H-0.5)/0.1, -1, +1))
+
+    A = {
+        "Trend_DC":     ag_trend_dc(PX, n=cfg.get("dc_n",20)),
+        "MeanRev_RSI":  ag_meanrev_rsi(PX, lo=cfg.get("rsi_lo",30), hi=cfg.get("rsi_hi",70)),
+        "Vol_Breakout": ag_vol_breakout(PX, k=cfg.get("atr_k",1.5), n=cfg.get("atr_n",14))
+    }
+    tg = TrustGate(0.05)
+    for n,a in A.items():
+        tg.update(n, exec_open2open(PX, a.sig.shift(1).fillna(0.0)))
+
+    sig_f = fuse(A, regime_bias=regime_bias, trust=tg)
+    sig_r = RiskOverlay_EWMA().apply(PX, sig_f)
+    pnl   = exec_open2open(PX, sig_r, fees_bp=cfg.get("fees_bp",1.0), slip_bp=cfg.get("slip_bp",0.5))
+    eq    = (1+pnl).cumprod()
+
+    # optionale PI²-Szenarien
+    pi_score=None
+    if pi2:
+        T, K = cfg.get("pi_T",30), cfg.get("pi_K",64)
+        sigma = PX["Open"].pct_change(fill_method=None).std()
+        costs=[]
+        for k in range(K):
+            noise = np.random.normal(0, sigma, size=T)
+            path_ret = (1+noise).prod()-1
+            S = -path_ret + 0.5*max(0, (1+noise).cumprod().min()-1) # -R + Drawdown-Penalty
+            costs.append(S)
+        w = np.exp(-np.array(costs)); w/=w.sum()+1e-12
+        pi_score = float((w*(-np.array(costs))).sum())
+
+    def kpis(p: pd.Series) -> Dict:
+        ann=252; mu=p.mean()*ann; sd=p.std()*np.sqrt(ann)
+        roll=(1+p).cumprod(); dd=(roll/roll.cummax()-1).min()
+        cagr = float(roll.iloc[-1]**(ann/len(roll))-1) if len(roll)>10 else 0.0
+        return {"CAGR":cagr,"Vol":float(sd),"Sharpe":(0.0 if sd==0 else float(mu/sd)),
+                "MaxDD":float(dd),"EndEq":float(roll.iloc[-1])}
+
+    meta = {"Hurst_RS":H,"PermEntropy":PE,"O_info":Oi,"HermeticRes_last":float(HR.iloc[-1])}
+    if pi_score is not None: meta["PI_score"]=pi_score
+    z10b_log(f"DATA → H={H:.3f} | PE={PE:.3f} | O={Oi:.3f} | H-Res≈{meta['HermeticRes_last']:.3f}")
+    z10b_log(f"KPIs → {kpis(pnl)}")
+
+    return {"signal_fused":sig_f, "signal_risked":sig_r, "pnl":pnl, "equity":eq.rename('Equity'),
+            "kpis":kpis(pnl), "meta":meta,
+            "agents": {n: {"signal":a.sig, "conf":a.conf} for n,a in A.items()}}
+
+# ---- Demo (nutzt globales PX) ----
+try:
+    _PX = PX.copy()
+    out = ultra_orchestrate(_PX, cfg={"dc_n":14,"rsi_lo":30,"rsi_hi":60,"atr_k":1.6}, pi2=False)
+    rep = pd.DataFrame([out["kpis"] | out["meta"]])
+    try:
+        from google.colab import data_table; data_table.enable_dataframe_formatter()
+    except Exception: pass
+    z10b_log("Report:"); display(rep)
+except NameError:
+    z10b_log("ℹ️ Kein PX gefunden. Bitte vorher Zelle 8 (DataAdapter) ausführen.")
+
+# =========================
+# ZELLE 6 PRO — Agents+, Meta-Ensemble & Regime-Aware Risk
+# =========================
+import numpy as np, pandas as pd, math
+from dataclasses import dataclass
+from typing import Dict, Optional, Tuple
+
+# ---------- helpers ----------
+def _pct_change_oo(O: pd.Series) -> pd.Series:
+    return pd.Series(O, dtype=float).pct_change(fill_method=None).replace([np.inf,-np.inf], np.nan).fillna(0.0)
+
+def _softmax(x, t=1.0):
+    x = np.asarray(x, float)
+    x = x - np.nanmax(x)
+    e = np.exp(x/ max(t,1e-9))
+    s = np.nansum(e)
+    return e/(s+1e-12)
+
+def _clip01(x): return float(np.clip(x, 0.0, 1.0))
+
+def _rolling_hit(ret: pd.Series, win:int=63) -> float:
+    r = pd.Series(ret).dropna()
+    if len(r)<1: return 0.5
+    r = r.tail(win)
+    return float((r>0).mean())
+
+def _rolling_payoff(ret: pd.Series, win:int=252) -> float:
+    r = pd.Series(ret).dropna().tail(win)
+    if len(r)<2: return 1.0
+    g = r[r>0].mean() if (r>0).any() else 0.0
+    l = -r[r<0].mean() if (r<0).any() else 0.0
+    return float(g / (l+1e-12)) if l>0 else 1.0
+
+# ---------- adaptive cycle via FFT ----------
+def _dominant_periods(close: pd.Series, max_per:int=365, k:int=4) -> np.ndarray:
+    """einfache FFT-Periodenabschätzung (Tage) → k Stützperioden"""
+    x = pd.Series(close, dtype=float).dropna()
+    if len(x)<128: return np.array([7,14,30,90])
+    x = x - x.mean()
+    n = len(x)
+    spec = np.fft.rfft(x.values)
+    freq = np.fft.rfftfreq(n, d=1.0)  # 1 Tag
+    power = (spec*spec.conj()).real
+    # ignoriere DC und sehr hohe Frequenzen
+    mask = (freq>0) & (freq>1/max_per)
+    freq, power = freq[mask], power[mask]
+    if power.size==0: return np.array([7,14,30,90])
+    idx = np.argsort(power)[::-1][:k]
+    periods = np.clip((1.0/freq[idx]).round().astype(int), 5, max_per)
+    return np.unique(periods)
+
+def adaptive_resonance(idx: pd.Index, periods: np.ndarray) -> pd.Series:
+    t = np.arange(len(idx), dtype=float)
+    w = np.linspace(0.6, 1.0, len(periods))
+    acc = np.zeros_like(t)
+    for wi,P in zip(w/np.sum(w), periods):
+        acc += wi*(np.cos(2*np.pi*(t/P)) + 0.5*np.sin(2*np.pi*(t/P)))
+    s = pd.Series(acc, index=idx)
+    s = s.rolling(max(3,int(round(0.3*len(periods)))) , min_periods=1).mean()
+    return np.tanh(s / (s.std(ddof=0)+1e-12)).rename("ResAdaptive")
+
+# ---------- base indicators (fast) ----------
+def ema(s, n): return pd.Series(s, dtype=float).ewm(span=n, adjust=False).mean()
+def rsi_w(close, n=14):
+    d = pd.Series(close, dtype=float).diff()
+    up = d.clip(lower=0.0); dn = -d.clip(upper=0.0)
+    au = up.ewm(alpha=1/n, adjust=False).mean()
+    ad = dn.ewm(alpha=1/n, adjust=False).mean()
+    rs = au/(ad+1e-12)
+    return 100-100/(1+rs)
+def donch(PX, n=20):
+    up = PX["High"].rolling(n, min_periods=1).max()
+    dn = PX["Low"].rolling(n, min_periods=1).min()
+    mid = (up+dn)/2
+    return up,dn,mid
+
+# ---------- Agents ----------
+@dataclass
+class AgentOut:
+    sig:  pd.Series
+    conf: pd.Series
+    name: str
+
+def TrendAgent(PX, fast=20, slow=100, name="Trend"):
+    c = PX["Close"]
+    f = ema(c, fast); s = ema(c, slow)
+    raw = np.tanh((f-s)/(c.rolling(50).std()+1e-12))
+    sig = pd.Series(raw, index=PX.index, name=f"sig_{name}")
+    slope = (s - s.shift(5))/(s.shift(5)+1e-12)
+    conf = slope.abs().clip(0,1).rename(f"conf_{name}")
+    return AgentOut(sig, conf, name)
+
+def MomentumAgent(PX, roc_n=10, vol_win=20, name="Momentum"):
+    c = PX["Close"].astype(float)
+    roc = c.pct_change(roc_n).fillna(0.0)
+    vol = c.pct_change().rolling(vol_win).std().replace(0,np.nan)
+    z = (roc / (vol+1e-12)).clip(-3,3)
+    sig = np.tanh(z).rename(f"sig_{name}")
+    conf = z.abs().clip(0,1).rename(f"conf_{name}")
+    return AgentOut(sig, conf, name)
+
+def SeasonalityAgent(PX, name="Seasonality"):
+    """einfacher Weekday-Bias + Monatsanfangseffekt"""
+    idx = PX.index
+    wd = pd.Series(idx.weekday, index=idx)
+    # typisches Muster (montags schwächer, mittwoch/freitag stärker – als Beispiel)
+    base = pd.Series(0.0, index=idx)
+    base[wd.isin([2,4])] = +0.6
+    base[wd.isin([0])]   = -0.4
+    # Monatsanfang (ersten 3 Handelstage) leicht long
+    first3 = idx.to_period("M")
+    grp = first3.groupby(first3).cumcount()
+    base = base + (grp<3).astype(float)*0.4
+    sig = np.tanh(base).rename(f"sig_{name}")
+    conf = (sig.abs()*0.6+0.2).clip(0,1).rename(f"conf_{name}")
+    return AgentOut(sig, conf, name)
+
+def BreakoutAgent(PX, n=20, name="Breakout"):
+    up,dn,mid = donch(PX, n)
+    c = PX["Close"]
+    sig = pd.Series(0.0, index=PX.index)
+    sig = np.where(c>up.shift(1), +1.0, sig)
+    sig = np.where(c<dn.shift(1), -1.0, sig)
+    sig = pd.Series(sig, index=PX.index, dtype=float, name=f"sig_{name}")
+    width = (up-dn).replace(0,np.nan)
+    conf = ((c-mid).abs()/width).clip(0,1).fillna(0.0).rename(f"conf_{name}")
+    return AgentOut(sig, conf, name)
+
+def AdaptiveCycleAgent(PX, name="Cycle"):
+    periods = _dominant_periods(PX["Close"], max_per=365, k=4)
+    res = adaptive_resonance(PX.index, periods)
+    sig = res.rename(f"sig_{name}")
+    conf = res.abs().rename(f"conf_{name}")
+    return AgentOut(sig, conf, name)
+
+# ---------- Multi-Timeframe Filter (Weekly Context) ----------
+def weekly_trend_filter(PX, ma=20):
+    df = PX.copy()
+    W = df.resample("W").last()
+    w_ma = ema(W["Close"], ma)
+    w_slope = (w_ma - w_ma.shift(3))/(w_ma.shift(3)+1e-12)
+    # align back to daily
+    slope_d = w_slope.reindex(df.index, method="ffill").fillna(0.0)
+    # map slope to [-1,1]
+    ctx = np.tanh(5*slope_d).clip(-1,1)
+    return pd.Series(ctx, index=PX.index, name="WeeklyContext")
+
+# ---------- Bayes-TrustGate (Beta-Update) ----------
+class BayesTrust:
+    """Beta(a,b) mit Success=positiver Tages-PnL eines Agents"""
+    def __init__(self, a0=5.0, b0=5.0, decay=0.98):
+        self.a = {}; self.b = {}; self.a0=a0; self.b0=b0; self.decay=decay
+    def update(self, name:str, pnl_series: pd.Series):
+        a = self.a.get(name, self.a0); b = self.b.get(name, self.b0)
+        for x in pnl_series.dropna().values:
+            a *= self.decay; b *= self.decay
+            if x>0: a += 1.0
+            elif x<0: b += 1.0
+        self.a[name], self.b[name] = a, b
+    def mean(self, name:str) -> float:
+        a = self.a.get(name, self.a0); b = self.b.get(name, self.b0)
+        return float(a/(a+b))
+
+# ---------- Meta-Ensemble mit Unsicherheits-Gate ----------
+@dataclass
+class EnsembleCfg:
+    temp: float = 0.8            # Softmax-Temperatur
+    min_consensus: float = 0.12  # Gate: unterhalb → Flat
+    ctx_strength: float = 0.5    # wie stark Weekly-Filter wirkt
+
+def fuse_agents(PX, agents: Dict[str,AgentOut], trust: BayesTrust, cfg: EnsembleCfg) -> pd.Series:
+    idx = PX.index
+    S = pd.DataFrame({n: a.sig for n,a in agents.items()}).reindex(idx).fillna(0.0)
+    C = pd.DataFrame({n: a.conf for n,a in agents.items()}).reindex(idx).fillna(0.0)
+
+    # bayes-trust als zusätzl. gewicht
+    tvec = pd.Series({n:trust.mean(n) for n in agents}, dtype=float)
+    Wraw = (0.7*C + 0.3*tvec).clip(0,1)
+
+    # Softmax je Bar
+    w = Wraw.apply(lambda row: pd.Series(_softmax(row.values, cfg.temp), index=Wraw.columns), axis=1)
+    sig_mix = (S*w).sum(axis=1)
+
+    # Weekly-Trend-Filter als Kontext
+    ctx = weekly_trend_filter(PX)
+    sig_ctx = sig_mix * (1.0 + cfg.ctx_strength*np.sign(sig_mix)*np.sign(ctx))
+
+    # Unsicherheits-Gate
+    conf_level = w.max(axis=1)  # stärkste Agenten-Gewichtung
+    sig_final = sig_ctx.where(conf_level >= cfg.min_consensus, 0.0)
+    return sig_final.clip(-1,1).rename("SIG_Ensemble")
+
+# ---------- Execution + Risk (Regime-aware + optional Kelly) ----------
+def regime_metrics(PX):
+    # einfache Regime-Proxys: ATR% + RSI-Mitte + Donch-Breite
+    up,dn,mid = donch(PX, 20)
+    c = PX["Close"]
+    atrp = c.pct_change().rolling(14).std().fillna(0.0) * np.sqrt(252)
+    rsi = rsi_w(c,14)
+    dcw = ((up-dn)/(c.rolling(20).mean()+1e-12)).fillna(0.0)
+    return atrp, rsi, dcw
+
+@dataclass
+class RiskCfg:
+    base_target_vol: float = 0.10
+    vol_span: int = 20
+    lev_cap: float = 2.5
+    fee_bps: float = 0.5
+    slip_bps: float = 0.5
+    kelly_frac: float = 0.0  # 0 = aus; z.B. 0.5 = halbes Kelly
+
+def risk_overlay_exec(PX, sig_raw: pd.Series, rcfg: RiskCfg):
+    O = PX["Open"].astype(float)
+    r_oo = _pct_change_oo(O)
+    # EWMA RealVol → annualisiert
+    rv = r_oo.pow(2).ewm(span=rcfg.vol_span, adjust=False).mean().pipe(np.sqrt)
+    vol_ann = rv * np.sqrt(252)
+    # Regime-aware target: ruhige Trends ↑, chaotisch ↓
+    atrp, rsi, dcw = regime_metrics(PX)
+    chaos = (atrp.rank(pct=True) + dcw.rank(pct=True))/2.0
+    trend_ok = ( (rsi-50).abs() < 15 ).astype(float) * 0.0 + ((rsi>55)|(rsi<45)).astype(float)
+    target = rcfg.base_target_vol * (0.8 + 0.6*trend_ok - 0.6*chaos).clip(0.5, 1.5)
+
+    scale = (target / (vol_ann.replace(0,np.nan))).clip(0, rcfg.lev_cap).fillna(0.0)
+    w_pre = pd.Series(sig_raw, index=PX.index).fillna(0.0).clip(-1,1) * scale
+    w = w_pre.clip(-rcfg.lev_cap, rcfg.lev_cap)
+
+    # optional: fraktionales Kelly aus rolling Hitrate & Payoff
+    if rcfg.kelly_frac>0:
+        pnl_proxy = (w.shift(1).fillna(0.0) * r_oo).fillna(0.0)
+        p  = _rolling_hit(pnl_proxy, 126)     # Erfolgswahrsch.
+        R  = _rolling_payoff(pnl_proxy, 252)  # Gewinn/Verlust-Verhältnis
+        kelly = np.clip(p - (1-p)/np.maximum(R,1e-6), 0.0, 1.0)
+        w = w * (1.0 - rcfg.kelly_frac + rcfg.kelly_frac*kelly)
+
+    # Kosten & PnL (Open→Open, pos_{t-1})
+    pos = w.shift(1).fillna(0.0)
+    turnover = pos.diff().abs().fillna(pos.abs())
+    cost = (rcfg.fee_bps + rcfg.slip_bps)*1e-4 * turnover
+    pnl = (pos * r_oo).fillna(0.0) - cost
+    eq = (1.0 + pnl).cumprod()
+    kpis = {
+        "CAGR": float(eq.iloc[-1]**(252/len(eq)) - 1.0),
+        "Vol":  float(pnl.std()*np.sqrt(252)),
+        "Sharpe": float((pnl.mean()*252) / (pnl.std()*np.sqrt(252)+1e-12)),
+        "MaxDD": float((eq/eq.cummax()-1.0).min()),
+        "EndEq": float(eq.iloc[-1])
+    }
+    return w, pnl, eq, kpis
+
+# ---------- Master Runner ----------
+def run_ultra_pro(PX,
+                  ens_cfg: EnsembleCfg = EnsembleCfg(),
+                  risk_cfg: RiskCfg = RiskCfg(base_target_vol=0.10, vol_span=20, lev_cap=2.0,
+                                              fee_bps=0.8, slip_bps=0.7, kelly_frac=0.5)):
+    assert {"Open","High","Low","Close"}.issubset(PX.columns), "PX braucht OHLC"
+    # Agents berechnen
+    A = {
+        "Trend":      TrendAgent(PX, 20, 120),
+        "Momentum":   MomentumAgent(PX, 10, 20),
+        "Breakout":   BreakoutAgent(PX, 20),
+        "Seasonal":   SeasonalityAgent(PX),
+        "Cycle":      AdaptiveCycleAgent(PX)
+    }
+
+    # Trust initialisieren via PnL jedes Agents (ohne Risk, nur grob)
+    trust = BayesTrust(a0=6,b0=6,decay=0.995)
+    O = PX["Open"].astype(float)
+    r_oo = _pct_change_oo(O)
+    for n,a in A.items():
+        pnl_a = a.sig.shift(1).fillna(0.0) * r_oo
+        trust.update(n, pnl_a)
+
+    # Meta-Ensemble
+    sig = fuse_agents(PX, A, trust, ens_cfg)
+
+    # Risk + Execution
+    w, pnl, eq, k = risk_overlay_exec(PX, sig, risk_cfg)
+
+    print("[UltraPro] KPIs:", k)
+    return {"signal": sig, "weights": w, "pnl": pnl, "equity": eq, "kpis": k,
+            "agents": {n: {"sig":a.sig, "conf":a.conf} for n,a in A.items()},
+            "trust": {n: trust.mean(n) for n in A}}
+
+# Auto-Demo mit deinem globalen PX:
+_out = run_ultra_pro(PX)
+
+# Mini-Plot (falls gewünscht)
+import matplotlib.pyplot as plt
+eq = _out["equity"]; pos = _out["weights"]; pnl = _out["pnl"]
+fig, axs = plt.subplots(3,1, figsize=(12,8), sharex=True)
+axs[0].plot(eq.index, eq.values); axs[0].set_title("Equity (UltraPro)")
+dd = eq/eq.cummax()-1
+axs[1].plot(dd.index, dd.values); axs[1].fill_between(dd.index, dd.values, 0, alpha=.2); axs[1].set_ylabel("DD")
+axs[2].plot(pos.index, pos.values); axs[2].axhline(0, color='k', lw=1); axs[2].set_ylabel("Pos (lev*dir)")
+plt.tight_layout(); plt.show()

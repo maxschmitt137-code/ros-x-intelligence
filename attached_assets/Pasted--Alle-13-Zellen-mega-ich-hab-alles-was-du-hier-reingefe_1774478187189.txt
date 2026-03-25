@@ -1,0 +1,578 @@
+!!Alle 13 Zellen 
+
+mega! ich hab alles, was du hier reingefeuert hast, mental “zusammengeschweißt” – inkl. der 4 MUSS‑Layer – und forme das jetzt in einen klaren Build‑Plan + startfertiges Notebook‑Skelett. Kein Rumgeeier, sondern so, dass wir heute ein stabiles Grundsystem haben und diese Woche iterativ scharfstellen können.
+
+⸻
+
+Kurz‑Plan (Architektur v1)
+	1.	Core Data & Backtest
+	•	Robust‑Loader (yfinance‑Eigenheiten, MultiIndex, 1‑D Serien).
+	•	Returns ohne versteckte Füllung (pct_change(fill_method=None)).
+	•	Kern‑Engine: inverse‑Vol Weights → Target‑Vol (Hybrid) → Circuit‑Breaker.
+	•	Realism‑Layer: Caps, Turnover‑Kosten, Funding, SMA‑Gate, 365‑Tage.
+	2.	MUSS‑Layer
+	•	Regime‑Autopilot (AutoSwitch/Hysterese)
+Regime aus Feature‑Pack (Real‑Vol, Trend‑Share, Drawdown, Seismo‑/Resonanz‑Hint) → Preset‑Switch (CHILL/BAL/GROW/AGGR‑…); Hysterese, damit er nicht “zittert”.
+	•	Awareness / Trust / Aggro‑Polarität
+EWMA‑Trust aus jüngsten OOS‑Qualitätsmaßen (Hit‑Rate, Sharpe‑Proxy) → Aggro‑Pol ∈ [‑1, +1]; mappt auf Target‑Vol/Scale‑Cap “sanft” (bounded sigmoid).
+	•	Memory (episodisch + semantisch + Trust)
+SQLite + Parquet: Runs/KPIs/Regime‑Entscheide/Notizen.
+Semantik: BoW/TF‑IDF + kNN (fallback ohne sklearn). “Recall” beeinflusst Trust leicht (MemoryBias).
+	•	Hermetik‑Resonanz (φ/Fibo/Multi‑Cycle)
+Fibo‑Perioden (5,8,13,21,34,55,89…) → sin/cos‑Basis, Energie‑Score & Phase; “ResonanzScore” feedet Regime‑Autopilot & Aggro‑Nudge (pro/contra‑Risk).
+	3.	Orchestrator
+	•	plan() sammelt Signale + Memory → Decide(Regime, Aggro, Params).
+	•	run_once() führt Engine + Realism mit diesen Parametern aus.
+	•	Export/Bundle + Episoden‑Speicher + kleiner Leaderboard‑Append.
+	4.	Walk‑Forward + Quality‑Gate (leicht)
+	•	18/6‑Monate WF (rollend), nur OOS zusammenkleben.
+	•	Warnungen/Tests (DD > ‑100%, NaNs, etc.).
+
+Alles ist handy‑freundlich (schmale Plots, Text‑KPIs), defensive Fehlerbehandlung, keine impliziten async‑Versprechen.
+
+⸻
+
+Neues Notebook – Zelle 1: Setup & Phone‑Mode
+
+# === MHF • Unified Starter v1 (phone‑friendly baseline) ===
+import os, sys, math, json, time, sqlite3, zipfile, io, textwrap, warnings, hashlib
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+warnings.filterwarnings("ignore")
+pd.set_option("display.width", 78)
+pd.set_option("display.max_columns", 10)
+pd.set_option("display.expand_frame_repr", True)
+pd.set_option("display.float_format", lambda x: f"{x:.4g}")
+pd.DataFrame._repr_html_ = None
+
+plt.rcParams.update({
+    "figure.figsize": (6.0, 3.2),
+    "figure.dpi": 160,
+    "axes.grid": True,
+    "figure.autolayout": True,
+    "axes.spines.right": False,
+    "axes.spines.top": False,
+})
+
+RUN_ID = time.strftime("%Y%m%d_%H%M%S")
+OUTDIR = Path(f"mhf_unified_out/{RUN_ID}"); OUTDIR.mkdir(parents=True, exist_ok=True)
+DBFILE = Path("mhf_memory.sqlite")
+
+def phone_df(df, title=None, rows=12):
+    if title: print(f"\n📊 {title}")
+    try: print(df.round(4).head(rows).to_string(index=False))
+    except: print(df)
+
+print("✅ Setup ok.")
+
+
+⸻
+
+Zelle 2: Presets & Config (+ Aggro‑Family, Future‑Learning Hooks)
+
+# === Presets & Risk‑Families ===
+PRESETS = {
+    "CHILL16": {"TDAYS":365,"VOL_LOOK":30,"TARGET_VOL":0.16,"SCALE_CAP":1.5,
+                "CB":[(-0.12,0.9),(-0.18,0.75),(-0.25,0.6)], "TC_BPS":10,"FUNDING":0.06,"W_MAX":0.5},
+    "BAL20":   {"TDAYS":365,"VOL_LOOK":30,"TARGET_VOL":0.20,"SCALE_CAP":1.8,
+                "CB":[(-0.15,0.85),(-0.25,0.65),(-0.35,0.45)],"TC_BPS":10,"FUNDING":0.07,"W_MAX":0.6},
+    "GROW24":  {"TDAYS":365,"VOL_LOOK":30,"TARGET_VOL":0.24,"SCALE_CAP":2.0,
+                "CB":[(-0.18,0.8),(-0.28,0.6),(-0.38,0.4)], "TC_BPS":12,"FUNDING":0.08,"W_MAX":0.6},
+    # Aggressive family (kann aus presets_aggressive.json überschrieben werden)
+    "AGGR_LITE": {"TARGET_VOL":0.13,"SCALE_CAP":3.2,"base_risk":0.005,"lev_cap":3.2,"fl_init":0.13,"fl_grow":0.0002},
+    "AGGRESSIVE": {"TARGET_VOL":0.16,"SCALE_CAP":3.8,"base_risk":0.0065,"lev_cap":3.8,"fl_init":0.16,"fl_grow":0.0003},
+    "AGGR_PLUS": {"TARGET_VOL":0.18,"SCALE_CAP":4.4,"base_risk":0.0074,"lev_cap":4.4,"fl_init":0.18,"fl_grow":0.00035},
+    "HYPER": {"TARGET_VOL":0.20,"SCALE_CAP":5.2,"base_risk":0.0087,"lev_cap":5.2,"fl_init":0.20,"fl_grow":0.0004},
+    "ULTRA": {"TARGET_VOL":0.23,"SCALE_CAP":6.0,"base_risk":0.0100,"lev_cap":6.0,"fl_init":0.22,"fl_grow":0.0005},
+    "BERSERK": {"TARGET_VOL":0.26,"SCALE_CAP":7.5,"base_risk":0.0120,"lev_cap":7.5,"fl_init":0.24,"fl_grow":0.0007},
+    "OMEGA": {"TARGET_VOL":0.29,"SCALE_CAP":9.0,"base_risk":0.0145,"lev_cap":9.0,"fl_init":0.26,"fl_grow":0.0010},
+}
+
+UNIVERSE = ["BTC-USD","ETH-USD","XRP-USD","ARDR-USD"]
+START, END = "2017-01-01", None
+INIT_CAPITAL = 100_000
+
+def try_load_json(path, default=None):
+    try:
+        with open(path,"r",encoding="utf-8") as f: return json.load(f)
+    except: return default
+
+# optional aggressive override
+aggr_file = "presets_aggressive.json"
+aggr = try_load_json(aggr_file)
+if aggr: PRESETS.update(aggr); print(f"ℹ️ Aggressive presets aus {aggr_file} geladen.")
+
+print("✅ Presets bereit.")
+
+
+⸻
+
+Zelle 3: Robust‑Loader & Returns (keine implizite Füllung)
+
+# === Robust Loader (yfinance 1D) & Returns clean ===
+def _import_yf():
+    try:
+        import yfinance as yf; return yf
+    except Exception:
+        import subprocess; subprocess.run([sys.executable,"-m","pip","install","-q","yfinance"], check=True)
+        import yfinance as yf; return yf
+
+def _series_close(df, t):
+    if df is None or df.empty: raise ValueError("leer")
+    cols = df.columns
+    if hasattr(cols,"levels") and len(getattr(cols,"levels",[]))>=2:
+        if ("Adj Close", t) in cols: s = df[("Adj Close",t)]
+        elif ("Close", t) in cols:   s = df[("Close",t)]
+        elif "Adj Close" in cols.get_level_values(0): s = df["Adj Close"].iloc[:,0]
+        else: s = df["Close"].iloc[:,0]
+    else:
+        if "Adj Close" in cols: s = df["Adj Close"]
+        elif "Close" in cols:   s = df["Close"]
+        else: raise KeyError("kein Close/Adj Close")
+    s = pd.Series(np.asarray(s, dtype=float).ravel(), index=pd.to_datetime(df.index), name=t).dropna()
+    return s
+
+def load_px(tickers, start=START, end=END, auto_adjust=True, retries=2, pause=0.7):
+    yf = _import_yf(); cols = []
+    for t in tickers:
+        last_err=None
+        for k in range(retries):
+            try:
+                df = yf.download(t, start=start, end=end, progress=False, auto_adjust=auto_adjust, group_by="column")
+                s = _series_close(df, t)
+                cols.append(s); print(f"✅ {t}: {len(s):,} Punkte"); break
+            except Exception as e:
+                last_err=e; time.sleep(pause)
+        if len(cols)==0 or cols[-1].name!=t:
+            if last_err: print(f"[WARN] {t}: {last_err}")
+    if not cols: raise RuntimeError("❌ Keine Daten geladen.")
+    PX = pd.concat(cols, axis=1).sort_index().dropna(how="all"); PX.index.name="Date"
+    print(f"🧩 PX: {len(PX):,}×{PX.shape[1]} | {PX.index.min().date()} → {PX.index.max().date()}")
+    return PX
+
+def build_ret(PX, cost_bps=5):
+    RET = PX.pct_change(fill_method=None).dropna(how="all")
+    if cost_bps and cost_bps>0:
+        RET = RET - (cost_bps/10_000.0)/max(1, RET.shape[1])
+    print(f"🧮 RET: {len(RET):,}×{RET.shape[1]} | {RET.index.min().date()} → {RET.index.max().date()}")
+    return RET
+
+print("✅ Loader/Returns bereit.")
+
+
+⸻
+
+Zelle 4: KPIs & Plots (klein, stabil)
+
+# === KPIs & Plots ===
+def kpis(eq: pd.Series, ret: pd.Series, tdays=252) -> pd.DataFrame:
+    r = pd.Series(ret).dropna().values
+    pnl = float(eq.iloc[-1]-eq.iloc[0])
+    mu  = float(r.mean()*tdays)
+    sd  = float(r.std()*math.sqrt(tdays)+1e-12)
+    dn  = float(np.std(r[r<0])*math.sqrt(tdays)) if (r<0).any() else 0.0
+    sh, so = mu/sd, (mu/(dn+1e-12)) if dn>0 else 0.0
+    s = eq.values.astype(float); peak=s[0]; mdd=0.0
+    for x in s: peak=max(peak,x); mdd=min(mdd, x/peak-1.0)
+    yrs = max((len(eq)-1)/tdays,1e-9); cagr=float((eq.iloc[-1]/eq.iloc[0])**(1/yrs)-1.0)
+    cal = (cagr/abs(mdd)) if mdd<0 else float("inf")
+    win = float((pd.Series(ret)>0).mean())
+    return pd.DataFrame([{"PnL":pnl,"Sharpe":sh,"Sortino":so,"Vol_ann":sd,"MaxDD_pct":mdd,
+                          "CAGR":cagr,"Calmar":cal,"WinRate":win,"Steps":len(eq)}])
+
+def plot_stack(eq, dd, w=None, tv=None, title=""):
+    rows = 2 + (1 if w is not None else 0) + (1 if tv is not None else 0)
+    fig, axs = plt.subplots(rows, 1, figsize=(6.0, 2.7*rows), constrained_layout=True)
+    i=0; eq.plot(ax=axs[i]); axs[i].set_title(f"Equity {title}"); i+=1
+    dd.plot(ax=axs[i], color="red"); axs[i].set_title("Drawdown"); axs[i].axhline(0,color="k",lw=0.6); i+=1
+    if w is not None: w.tail(180).plot.area(ax=axs[i]); axs[i].set_title("Weights (last 180d)"); i+=1
+    if tv is not None: pd.Series(tv).plot(ax=axs[i]); axs[i].set_title("TargetVol/Scale"); i+=1
+    plt.show()
+
+print("✅ KPIs/Plots bereit.")
+
+
+⸻
+
+Zelle 5: Core‑Engine & Realism
+
+# === Core Engine (inverse‑Vol + Hybrid TV + CB) ===
+def engine_core(RET: pd.DataFrame, tdays=252, vol_look=20,
+                tv_grid=(0.24,0.38,0.58), cb_levels=((-0.20,0.75),(-0.30,0.55),(-0.40,0.35)),
+                init_capital=INIT_CAPITAL, scale_cap=5.0):
+    RET = RET.dropna(how="all")
+    iv   = RET.rolling(vol_look).std()*math.sqrt(tdays)
+    w_inv= 1.0/iv.replace(0,np.nan)
+    w    = w_inv.div(w_inv.sum(axis=1), axis=0).fillna(1.0/max(1,RET.shape[1]))
+    base = (RET*w).sum(axis=1)
+
+    curv  = base.rolling(vol_look).std()*math.sqrt(tdays)
+    safe  = curv.replace(0,np.nan)
+    scale = pd.Series(1.0, index=base.index)
+    for tv in tv_grid:
+        scale = pd.Series(np.where(safe<tv, np.maximum(scale, (tv/safe).clip(upper=scale_cap)), scale),
+                          index=base.index).fillna(1.0)
+
+    probe = (1.0 + base*scale).cumprod()
+    dd    = probe/probe.cummax()-1.0
+    cb    = pd.Series(1.0, index=base.index)
+    for th, mult in cb_levels:
+        cb[dd<th] = np.minimum(cb[dd<th], mult)
+
+    ret = base*scale*cb
+    eq  = (1.0 + ret).cumprod()*init_capital
+    return eq, ret, dd, w, scale
+
+# === Realism Layer (365d, Caps, SMA-Gate, Turnover, Funding, CB) ===
+def realism_run(PX: pd.DataFrame, RET: pd.DataFrame,
+                tdays=365, vol_look=30, target_vol=0.24, scale_cap=2.0,
+                w_max=0.60, tc_bps=10, funding_annual=0.08,
+                cb_levels=((-0.15,0.85),(-0.25,0.65),(-0.35,0.45)),
+                init_capital=INIT_CAPITAL):
+    RETu = RET.dropna(how="all")
+    iv   = RETu.rolling(vol_look).std()*math.sqrt(tdays)
+    w_inv= 1.0/iv.replace(0,np.nan)
+    w_raw= w_inv.div(w_inv.sum(axis=1), axis=0).fillna(1.0/max(1, RETu.shape[1]))
+    w_c  = w_raw.clip(upper=w_max)
+    w    = w_c.div(w_c.sum(axis=1), axis=0).fillna(1.0/max(1, RETu.shape[1]))
+
+    # SMA200 Risk Gate (soft)
+    PXa = PX.reindex(RETu.index).ffill()
+    gate = pd.DataFrame(1.0, index=RETu.index, columns=RETu.columns)
+    for c in RETu.columns:
+        sma = PXa[c].rolling(200, min_periods=200).mean()
+        below = (PXa[c] < sma).astype(float).reindex(RETu.index).fillna(0.0)
+        gate[c] = 1.0 - 0.5*below
+    w = (w*gate); w = w.div(w.sum(axis=1), axis=0).fillna(1.0/max(1, RETu.shape[1]))
+
+    base = (RETu*w).sum(axis=1)
+    turnover = w.diff().abs().sum(axis=1).fillna(0.0)
+    tc_cost  = turnover*(tc_bps/10_000.0)
+
+    curv   = base.rolling(vol_look).std()*math.sqrt(tdays)
+    lev    = (target_vol/curv.replace(0,np.nan)).clip(upper=scale_cap).fillna(1.0)
+    fund_d = (lev-1.0).clip(lower=0.0)*(funding_annual/tdays)
+
+    eq_probe = (1.0 + base*lev).cumprod()
+    dd = eq_probe/eq_probe.cummax()-1.0
+    cb = pd.Series(1.0, index=base.index)
+    for th, mult in cb_levels:
+        cb[dd<th] = mult
+
+    ret = base*lev*cb - tc_cost - fund_d
+    eq  = (1.0 + ret).cumprod()*init_capital
+    dd_final = eq/eq.cummax()-1.0
+    return eq, ret, dd_final, w, lev
+
+
+⸻
+
+Zelle 6: Hermetik‑Resonanz (φ/Fibo Multi‑Cycle)
+
+# === Hermetik‑Resonanz: Fibo‑Basis + Energie/Phase Score ===
+def hermetic_resonance(series: pd.Series, fibo=(5,8,13,21,34,55,89), minlen=200):
+    s = pd.Series(series).dropna()
+    if len(s) < minlen: return {"score":0.0,"phase_bias":0.0,"details":{}}
+    x = s.values; x = x - np.mean(x)
+    t = np.arange(len(x)); details={}
+    energy=0.0; bias=0.0
+    for p in fibo:
+        w = 2*np.pi/p
+        cs = np.cos(w*t); sn = np.sin(w*t)
+        a  = (2/len(x))*np.dot(x, cs); b = (2/len(x))*np.dot(x, sn)
+        amp = np.sqrt(a*a + b*b)
+        ph  = math.atan2(b, a)  # -pi..pi
+        details[int(p)] = {"amp":float(amp), "phase":float(ph)}
+        energy += amp
+        # Phase‑Bias: positive Phase ~ pro‑trend (heuristisch), skaliert
+        bias   += amp * np.cos(ph)
+    score = float(energy / max(1e-9, np.std(x)))  # normiert
+    phase_bias = float(bias / max(energy,1e-9))
+    return {"score":score, "phase_bias":phase_bias, "details":details}
+
+
+⸻
+
+Zelle 7: Awareness / Trust / Aggro‑Polarität
+
+# === Trust & Aggro ===
+class TrustTracker:
+    def __init__(self, alpha=0.05):
+        self.alpha = alpha
+        self.trust = 0.5  # start neutral
+    def update(self, sharpe_proxy: float, hitrate: float, memory_bias: float=0.0):
+        metric = 0.6*np.tanh(sharpe_proxy) + 0.4*(hitrate-0.5)*2.0 + 0.2*memory_bias
+        metric = (metric+1)/2  # map ~[0,1]
+        self.trust = (1-self.alpha)*self.trust + self.alpha*np.clip(metric,0,1)
+        return self.trust
+    def aggro_polarity(self):
+        # map trust [0,1] → aggro ∈ [-1,+1], smooth
+        return float(2*self.trust - 1)
+
+TRUST = TrustTracker(alpha=0.03)
+
+def apply_aggro_to_params(params: dict, aggro: float, fl_init=0.16, fl_grow=0.0003):
+    # vorsichtiger Nudge: target_vol & scale_cap anpassen
+    tv = params["TARGET_VOL"]; sc = params["SCALE_CAP"]
+    tv_new = tv * (1.0 + fl_init*aggro)
+    sc_new = sc * (1.0 + 0.5*fl_init*aggro)
+    params = params.copy(); params["TARGET_VOL"]=float(np.clip(tv_new, 0.08, 0.40))
+    params["SCALE_CAP"]=float(np.clip(sc_new, 1.2, 9.0))
+    # Langsam wachsende Lernrate (für späteres adaptives Tuning)
+    params["FL_GROW"] = fl_grow
+    return params
+
+
+⸻
+
+Zelle 8: Regime‑Autopilot (AutoSwitch + Hysterese)
+
+# === Regime Autopilot ===
+class RegimeAutopilot:
+    def __init__(self):
+        self.state = "BAL20"   # Start
+        self.cooldown = 0
+
+    def _features(self, RET: pd.DataFrame, eq: pd.Series=None):
+        # Vol, Trend‑Share, Drawdown
+        port = RET.mean(axis=1)
+        vol  = float(port.rolling(20).std().dropna().tail(1).values * np.sqrt(252) or 0)
+        trend_share = float((RET.rolling(100).sum()>0).mean(axis=1).tail(1).values or 0.5)
+        dd = 0.0
+        if eq is not None and len(eq)>10:
+            dd = float((eq/eq.cummax()-1.0).tail(1).values or 0.0)
+        return vol, trend_share, dd
+
+    def decide(self, RET: pd.DataFrame, herm: dict, eq: pd.Series=None):
+        vol, ts, dd = self._features(RET, eq)
+        hz = {"low":0.18, "mid":0.28, "hi":0.40}  # Hysterese Bänder über Real‑Vol
+        score = herm.get("score",0.0); phase = herm.get("phase_bias",0.0)
+
+        # Cooldown gegen Flattern
+        if self.cooldown>0: self.cooldown -= 1
+
+        # Regeln (einfach, erweiterbar)
+        next_state = self.state
+        if dd < -0.30 or vol>hz["hi"]:
+            next_state = "CHILL16"
+        elif vol<hz["low"] and ts>0.65 and phase>=0:
+            next_state = "GROW24"
+        elif vol<hz["mid"] and ts>0.55:
+            next_state = "BAL20"
+        else:
+            next_state = self.state
+
+        # Resonanz‑Boost: starker positiver Score → eine Stufe aggressiver
+        if score>4.0 and phase>0.0 and self.cooldown==0:
+            if next_state=="BAL20": next_state="GROW24"
+            elif next_state=="CHILL16": next_state="BAL20"
+
+        changed = (next_state != self.state)
+        if changed: self.cooldown = 20; self.state = next_state
+        return next_state, {"vol":vol,"trend_share":ts,"dd":dd,"herm_score":score,"herm_phase":phase,"changed":changed}
+
+AUTOPILOT = RegimeAutopilot()
+
+
+⸻
+
+Zelle 9: Memory (SQLite + Parquet + kNN‑Semantik)
+
+# === Episodisch + Semantisch Memory ===
+def _db():
+    con = sqlite3.connect(DBFILE); con.execute("PRAGMA journal_mode=WAL;")
+    con.execute("""CREATE TABLE IF NOT EXISTS runs(
+        run_id TEXT PRIMARY KEY, ts TEXT, preset TEXT, regime TEXT,
+        pnl REAL, sharpe REAL, cagr REAL, maxdd REAL, calmar REAL, trust REAL, notes TEXT
+    )""")
+    con.execute("""CREATE TABLE IF NOT EXISTS notes(
+        nid INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, text TEXT
+    )""")
+    con.commit(); return con
+
+def save_run(run_id, preset, regime, kpi: pd.DataFrame, trust: float, notes=""):
+    con=_db()
+    row = dict(kpi.iloc[0]); 
+    con.execute("INSERT OR REPLACE INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (run_id, time.strftime("%Y-%m-%d %H:%M:%S"), preset, regime,
+                 row["PnL"], row["Sharpe"], row["CAGR"], row["MaxDD_pct"], row["Calmar"], float(trust), notes))
+    con.commit(); con.close()
+
+def add_note(text):
+    con=_db(); con.execute("INSERT INTO notes(ts,text) VALUES(?,?)",(time.strftime("%Y-%m-%d %H:%M:%S"), text)); con.commit(); con.close()
+
+# Semantik: TF‑IDF + kNN (fallback ohne sklearn)
+try:
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+    _SK = True
+except Exception:
+    _SK = False
+
+def memory_query(qtext, topk=5):
+    con=_db()
+    cur=con.execute("SELECT nid, text FROM notes ORDER BY nid DESC LIMIT 2000")
+    rows = cur.fetchall(); con.close()
+    if not rows: return []
+    ids, texts = zip(*rows)
+    if _SK:
+        vec = TfidfVectorizer(max_features=8192)
+        X = vec.fit_transform(texts)
+        q = vec.transform([qtext])
+        sim = cosine_similarity(q, X).ravel()
+        top = np.argsort(-sim)[:topk]
+        return [(int(ids[i]), float(sim[i]), texts[i][:200]) for i in top]
+    else:
+        # Minimal BoW‑Cosine
+        def bow(s): 
+            from collections import Counter
+            toks=[t.lower() for t in ''.join(ch if ch.isalnum() else ' ' for ch in s).split()]
+            c=Counter(toks); norm=math.sqrt(sum(v*v for v in c.values()))+1e-9
+            return c, norm
+        qv, qn = bow(qtext)
+        sims=[]
+        for i,tx in enumerate(texts):
+            cv, cn = bow(tx)
+            dot = sum(qv[t]*cv.get(t,0) for t in qv)
+            sims.append(dot/(qn*cn))
+        top = np.argsort(-np.array(sims))[:topk]
+        return [(int(ids[i]), float(sims[i]), texts[i][:200]) for i in top]
+
+
+⸻
+
+Zelle 10: Orchestrator (Plan → Run → Export)
+
+# === Orchestrator ===
+def decide_and_run(PX, RET, last_eq=None, base_preset="BAL20", notes=""):
+    # 1) Hermetik
+    herm = hermetic_resonance(RET.mean(axis=1), fibo=(5,8,13,21,34,55,89))
+    # 2) Regime
+    regime, feats = AUTOPILOT.decide(RET, herm, eq=last_eq)
+    base = PRESETS.get(regime, PRESETS.get(base_preset))
+    # 3) Trust/Aggro (Proxy aus jüngster Engine‑Sharpe/Hitrate – hier neutral beim ersten Schuss)
+    trust_val = TRUST.update(sharpe_proxy=1.0, hitrate=0.55, memory_bias= (memory_query(regime,1)[0][1] if memory_query(regime,1) else 0.0))
+    aggro = TRUST.aggro_polarity()
+    tuned = apply_aggro_to_params({"TARGET_VOL":base["TARGET_VOL"],"SCALE_CAP":base["SCALE_CAP"]},
+                                  aggro, fl_init=0.16, fl_grow=0.0003)
+
+    # 4) Engine naked (für TV‑Rohskala, 252d)
+    eq_e, ret_e, dd_e, w_e, scale_e = engine_core(RET, tdays=252, vol_look=20,
+                                                  tv_grid=(tuned["TARGET_VOL"], tuned["TARGET_VOL"]*1.6, tuned["TARGET_VOL"]*2.4),
+                                                  cb_levels=[(-0.20,0.75),(-0.30,0.55),(-0.40,0.35)],
+                                                  scale_cap= tuned["SCALE_CAP"])
+    # 5) Realism (365d) mit getuntem TargetVol/Cap + Base‑Kosten aus Regime‑Preset
+    eq_r, ret_r, dd_r, w_r, lev_r = realism_run(PX, RET,
+        tdays=base["TDAYS"], vol_look=base["VOL_LOOK"], target_vol=tuned["TARGET_VOL"],
+        scale_cap=tuned["SCALE_CAP"], w_max=base["W_MAX"], tc_bps=base["TC_BPS"],
+        funding_annual=base["FUNDING"], cb_levels=base["CB"])
+
+    k_eng = kpis(eq_e, ret_e, tdays=252)
+    k_real= kpis(eq_r, ret_r, tdays=base["TDAYS"])
+
+    # 6) Save episode
+    save_run(RUN_ID, preset=regime, regime=regime, kpi=k_real, trust=trust_val, notes=notes)
+    # Export mini‑bundle
+    eq_r.to_csv(OUTDIR/"equity_real.csv"); dd_r.to_csv(OUTDIR/"drawdown_real.csv"); w_r.to_csv(OUTDIR/"weights_real.csv")
+    eq_e.to_csv(OUTDIR/"equity_engine.csv"); (eq_e/eq_e.cummax()-1.0).to_csv(OUTDIR/"drawdown_engine.csv"); w_e.to_csv(OUTDIR/"weights_engine.csv")
+    with open(OUTDIR/"meta.json","w") as f:
+        json.dump({"regime":regime,"feats":feats,"herm":herm,"trust":trust_val,"aggro":aggro,
+                   "params_tuned":tuned,"period":[str(RET.index.min().date()),str(RET.index.max().date())],
+                   "universe":UNIVERSE}, f, indent=2)
+
+    return {"regime":regime,"feats":feats,"trust":trust_val,"aggro":aggro,"tuned":tuned,
+            "k_engine":k_eng, "k_real":k_real, "eq_engine":eq_e,"dd_engine":dd_e,"w_engine":w_e,
+            "eq_real":eq_r,"dd_real":dd_r,"w_real":w_r,"lev_real":lev_r}
+
+
+⸻
+
+Zelle 11: One‑Tap Run (mit Prints & Plots)
+
+# === One‑Tap Run ===
+PX  = load_px(UNIVERSE, START, END)
+RET = build_ret(PX, cost_bps=5)
+
+result = decide_and_run(PX, RET, last_eq=None, base_preset="BAL20", notes="init run")
+
+phone_df(result["k_engine"], "Engine KPIs (252d)")
+phone_df(result["k_real"],   "Realism KPIs (365d)")
+print(f"\n🎚 Regime: {result['regime']} | Trust={result['trust']:.3f} | Aggro={result['aggro']:.3f} | Tuned={result['tuned']}")
+
+plot_stack(result["eq_real"], result["dd_real"], result["w_real"], result["lev_real"], title="— Realism")
+plot_stack(result["eq_engine"], result["dd_engine"], result["w_engine"], title="— Engine")
+
+print(f"\n📦 Export → {OUTDIR}")
+
+
+⸻
+
+Zelle 12: Walk‑Forward (18/6) – leicht, OOS concat
+
+# === Walk-Forward 18/6 (OOS concat) ===
+def walk_forward(RET, train_days=18*21, test_days=6*21, tdays=365, target_vol=0.24):
+    ret = RET.dropna(); idx=ret.index; pos=0; seg=[]; 
+    while pos+train_days+5 <= len(ret):
+        tr = ret.iloc[pos:pos+train_days]; te = ret.iloc[pos+train_days:pos+train_days+test_days]
+        iv = tr.rolling(20).std()*np.sqrt(252); w=(1.0/iv.replace(0,np.nan)).iloc[-1]
+        w=(w/w.sum()).fillna(1.0/ret.shape[1]); pr=(te*w).sum(axis=1)
+        cur=pr.rolling(20).std()*np.sqrt(tdays); sc=(target_vol/cur.replace(0,np.nan)).clip(upper=2.0).fillna(1.0)
+        seg.append(pr*sc); pos += test_days
+    wf_ret = pd.concat(seg).sort_index(); wf_eq=(1.0+wf_ret).cumprod()*INIT_CAPITAL
+    return wf_eq, wf_ret
+
+wf_eq, wf_ret = walk_forward(RET, target_vol=result["tuned"]["TARGET_VOL"])
+wf_k = kpis(wf_eq, wf_ret, tdays=365); phone_df(wf_k, "Walk‑Forward KPIs (18/6 OOS)")
+plt.figure(); wf_eq.plot(); plt.title("Equity (WF OOS)"); plt.show()
+
+
+⸻
+
+Zelle 13: Mini‑Leaderboard & Bundle
+
+# === Leaderboard & ZIP ===
+LB = Path("leaderboard.csv")
+def append_lb(kpi: pd.DataFrame, regime: str):
+    row = kpi.copy(); row["Regime"]=regime; row["Run"]=RUN_ID
+    lb = pd.read_csv(LB) if LB.exists() else pd.DataFrame()
+    lb = pd.concat([lb, row], ignore_index=True); lb.to_csv(LB, index=False)
+    return lb
+
+lb = append_lb(result["k_real"], result["regime"]); phone_df(lb.tail(5), "Leaderboard (tail)")
+
+bundle = OUTDIR/"bundle.zip"
+with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
+    for fn in OUTDIR.iterdir():
+        if fn.suffix!=".zip": z.write(fn, arcname=fn.name)
+print(f"🧳 Bundle: {bundle}")
+
+
+⸻
+
+Was dieses System JETZT kann (und wie die MUSS‑Layer einfließen)
+	•	Robuster Datenpfad (YF‑Eigenheiten, 1‑D Serien).
+	•	Engine & Realism wie in deinen besten Läufen (inverse‑Vol, Hybrid‑TV, CB + Caps, Kosten, Funding, SMA‑Gate).
+	•	Regime‑Autopilot wählt Presets via Hysterese über Real‑Vol, Trend‑Share und Hermetik‑Resonanz (Fibo‑Energie/Phase).
+	•	Awareness/Trust/Aggro glättet die Risiko‑Neigung; beeinflusst TargetVol & ScaleCap “sanft” → keine Sprünge.
+	•	Memory (SQLite + Semantik) speichert Episoden/KPIs/Notizen; memory_query() kann Kontext einspielen (MemoryBias).
+	•	WF 18/6 liefert ein schnelles OOS‑Bild; Exports + Leaderboard sind dran.
+
+Kritik & TODO (gezielt, um nächste Schritte zu gewinnen)
+	•	Signal‑Fusionslogik (der “Broker”) ist hier minimal. Nächster Schritt: echte Alert‑Pakete (ID, Kontext‑Fenster, Feature‑Vektor, Unsicherheit) und Koinzidenz‑Regeln (≥2 Kanäle feuern).
+	•	Hermetik‑Resonanz nutzt gerade eine saubere, aber einfache Fourier‑Basis; später: Wavelet/Echelle‑Diagramm + Drift‑Detektor (“Starquake”).
+	•	Trust‑Inputs sollten aus echten OOS‑Fenstern live gespeist werden (hier initialer Proxy).
+	•	Aggro‑Mapping kann durch Preset‑spezifische FL‑Parameter (deine „Future Learning Parameters per Preset“) noch feiner werden (wir lesen die JSONs ein, wenn vorhanden – Hook ist da).
+	•	Risk Controls: Positions‑/Exchange‑Limits & Latency‑Aware Slippage fehlen hier bewusst (Trading‑Phase).
+
+⸻
+
+wenn du magst, schicke mir jetzt:
+	•	deine aggressiven Preset‑JSONs (die du gerade angepinnt hast, hab ich Hook drin),
+	•	alten Regime‑Autopilot‑Code (nur, wenn wir 1–2 Regeln übernehmen wollen),
+	•	kurze Trading‑Constraints (max leverage pro asset/venue),
+dann baue ich Zelle 14–16: Alert‑Broker‑Schema, erweitertes Resonanz‑Layer (Wavelets) und echte Trust‑Feeds aus WF‑Fenstern – alles plug‑and‑play über die vorhandenen Hooks.
+
+Ready when you are. 🚀
