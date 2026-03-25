@@ -32,7 +32,7 @@ export default function Feed() {
               Intelligence Feed
               {isFetching && <RefreshCw className="w-5 h-5 text-primary animate-spin" />}
             </h1>
-            <p className="text-muted-foreground">Ranked targets by Placement Energy · click Write Message for AI outreach.</p>
+            <p className="text-muted-foreground">Ranked by Priority Score · qualification, activation, and contactability · click Write Message for AI outreach.</p>
           </div>
           
           <div className="flex gap-3">
