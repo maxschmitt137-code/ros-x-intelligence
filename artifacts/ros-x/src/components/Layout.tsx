@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Activity, LayoutDashboard, Target, BarChart3, Menu, Inbox, Briefcase } from "lucide-react";
+import { Activity, LayoutDashboard, Target, BarChart3, Menu, Inbox, Briefcase, FileSearch } from "lucide-react";
 import { useState } from "react";
 import { clsx } from "clsx";
 import { useGetStats } from "@workspace/api-client-react";
@@ -13,6 +13,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const navItems = [
     { path: "/", label: "Feed", icon: Activity },
     { path: "/pipeline", label: "Pipeline", icon: LayoutDashboard },
+    { path: "/jobs", label: "Jobs", icon: FileSearch },
     { path: "/scout", label: "Scout", icon: Target },
     { path: "/roles", label: "Roles", icon: Briefcase },
     { path: "/inbox", label: "Inbox", icon: Inbox, badge: stagedCount > 0 ? stagedCount : undefined },

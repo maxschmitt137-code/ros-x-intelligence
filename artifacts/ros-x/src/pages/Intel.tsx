@@ -8,10 +8,105 @@ import {
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import {
   Users, PhoneCall, ThermometerSun, Briefcase, Activity, AlertTriangle,
-  BarChart3, Lightbulb, Target, Zap,
+  BarChart3, Lightbulb, Target, Zap, ParkingSquare, Trophy,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
+
+interface ParkReason {
+  reason: string;
+  count: number;
+}
+
+interface MatchPerformance {
+  avgFinalMatchScore: number;
+  avgCloseProbability: number;
+  totalMatches: number;
+  topJobsByMatchCount: Array<{
+    jobId: number;
+    jobTitle: string;
+    company: string;
+    matchCount: number;
+    avgScore: number;
+  }>;
+}
+
+function ParkReasonsPanel({ data }: { data: ParkReason[] }) {
+  if (!data || data.length === 0) return null;
+  const max = Math.max(...data.map((d) => d.count), 1);
+  return (
+    <div className="glass-panel p-6 rounded-2xl animate-slide-up" style={{ animationDelay: "0.23s" }}>
+      <div className="flex items-center gap-2 mb-5">
+        <ParkingSquare className="w-5 h-5 text-warning" />
+        <h3 className="text-lg font-display font-semibold text-white">Why Candidates Were Parked</h3>
+        <span className="text-xs text-muted-foreground">— breakdown by reason</span>
+      </div>
+      <div className="space-y-3">
+        {data.map((row, i) => (
+          <div key={i} className="flex items-center gap-3">
+            <div className="w-4 text-xs font-mono text-muted-foreground text-right shrink-0">{row.count}</div>
+            <div className="flex-1">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs text-white truncate pr-2" title={row.reason}>{row.reason}</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-secondary">
+                <div
+                  className={clsx("h-1.5 rounded-full transition-all", i === 0 ? "bg-warning" : "bg-muted-foreground/50")}
+                  style={{ width: `${Math.round((row.count / max) * 100)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MatchPerformancePanel({ data }: { data: MatchPerformance }) {
+  return (
+    <div className="glass-panel p-6 rounded-2xl animate-slide-up border border-primary/10" style={{ animationDelay: "0.25s" }}>
+      <div className="flex items-center gap-2 mb-5">
+        <Trophy className="w-5 h-5 text-primary" />
+        <h3 className="text-lg font-display font-semibold text-white">Match Performance</h3>
+        <span className="text-xs text-muted-foreground">— {data.totalMatches} total matches run</span>
+      </div>
+      <div className="grid grid-cols-2 gap-4 mb-5">
+        <div className="bg-card/40 border border-border/30 rounded-xl p-4 text-center">
+          <div className="text-3xl font-display font-bold text-primary">
+            {Math.round(data.avgFinalMatchScore * 100)}%
+          </div>
+          <div className="text-xs font-mono text-muted-foreground mt-1">Avg Match Score</div>
+        </div>
+        <div className="bg-card/40 border border-border/30 rounded-xl p-4 text-center">
+          <div className="text-3xl font-display font-bold text-success">
+            {Math.round(data.avgCloseProbability * 100)}%
+          </div>
+          <div className="text-xs font-mono text-muted-foreground mt-1">Avg Close Probability</div>
+        </div>
+      </div>
+      {data.topJobsByMatchCount.length > 0 && (
+        <div>
+          <div className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-3">Top Matched Jobs</div>
+          <div className="space-y-2">
+            {data.topJobsByMatchCount.map((job, i) => (
+              <div key={job.jobId} className="flex items-center justify-between p-3 rounded-xl bg-card/40 border border-border/30">
+                <div>
+                  <div className="text-sm font-medium text-white">{job.jobTitle}</div>
+                  <div className="text-xs text-muted-foreground">{job.company}</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-sm font-mono font-bold text-primary">{job.matchCount} matches</div>
+                  <div className="text-[10px] font-mono text-muted-foreground">avg {Math.round(job.avgScore * 100)}% score</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function AutoInsightsPanel({ insights }: { insights: string[] }) {
   if (!insights || insights.length === 0) return null;
@@ -483,6 +578,18 @@ export default function Intel() {
 
         {/* Per-Query Attribution */}
         {stats.queryScoreboardByQuery && <QueryScoreboardByQueryTable rows={stats.queryScoreboardByQuery} />}
+
+        {/* Park Reasons + Match Performance — side by side when both available */}
+        {((stats as any).parkReasonsBreakdown?.length > 0 || (stats as any).matchPerformance) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {(stats as any).parkReasonsBreakdown?.length > 0 && (
+              <ParkReasonsPanel data={(stats as any).parkReasonsBreakdown} />
+            )}
+            {(stats as any).matchPerformance && (
+              <MatchPerformancePanel data={(stats as any).matchPerformance} />
+            )}
+          </div>
+        )}
 
         {/* Activity Log */}
         <div className="glass-panel p-6 rounded-2xl animate-slide-up" style={{animationDelay: "0.2s"}}>

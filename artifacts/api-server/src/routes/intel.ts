@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { candidatesTable, outcomesTable, roleTemplatesTable } from "@workspace/db/schema";
-import { desc } from "drizzle-orm";
+import { candidatesTable, outcomesTable, roleTemplatesTable, candidateJobMatchesTable, jobsTable } from "@workspace/db/schema";
+import { desc, sql } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -398,6 +398,87 @@ router.get("/stats", async (_req, res) => {
   // Limit to 4 most relevant insights
   const finalInsights = autoInsights.slice(0, 4);
 
+  // ─── Park Reasons Breakdown ───────────────────────────────────────────────
+  // Parked candidates: group by switchReason (used as park reason)
+  const parkedCandidates = candidates.filter((c) => c.feedStatus === "parked");
+  const parkReasonMap = new Map<string, number>();
+  for (const c of parkedCandidates) {
+    const reason = c.switchReason ?? c.notes ?? "No reason given";
+    const key = reason.length > 40 ? reason.slice(0, 40) + "…" : reason;
+    parkReasonMap.set(key, (parkReasonMap.get(key) ?? 0) + 1);
+  }
+  // Also bucket parked candidates by common outreach failure reasons
+  for (const o of outcomes) {
+    const c = candidates.find((c) => c.id === o.candidateId && c.feedStatus === "parked");
+    if (!c) continue;
+    const failureReasonMap: Record<string, string> = {
+      not_now: "Not now",
+      wrong_timing: "Wrong timing",
+      wrong_hook: "Wrong hook",
+      comp_mismatch: "Comp mismatch",
+      process_too_slow: "Process too slow",
+      rejected_by_candidate: "Rejected by candidate",
+      no_reply: "No reply",
+    };
+    const reason = failureReasonMap[o.outcomeType];
+    if (reason) {
+      parkReasonMap.set(reason, (parkReasonMap.get(reason) ?? 0) + 1);
+    }
+  }
+
+  const parkReasonsBreakdown = Array.from(parkReasonMap.entries())
+    .map(([reason, count]) => ({ reason, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  // ─── Match Performance Summary ────────────────────────────────────────────
+  const allMatches = await db.select().from(candidateJobMatchesTable).orderBy(desc(candidateJobMatchesTable.finalMatchScore));
+  const allJobs = await db.select().from(jobsTable);
+
+  let matchPerformance: {
+    avgFinalMatchScore: number;
+    avgCloseProbability: number;
+    totalMatches: number;
+    topJobsByMatchCount: Array<{ jobId: number; jobTitle: string; company: string; matchCount: number; avgScore: number }>;
+  } | null = null;
+
+  if (allMatches.length > 0) {
+    const avgFinalMatchScore =
+      Math.round((allMatches.reduce((s, m) => s + m.finalMatchScore, 0) / allMatches.length) * 100) / 100;
+    const avgCloseProbability =
+      Math.round((allMatches.reduce((s, m) => s + m.closeProbability, 0) / allMatches.length) * 100) / 100;
+
+    const jobMatchCount = new Map<number, { count: number; scoreSum: number }>();
+    for (const m of allMatches) {
+      const entry = jobMatchCount.get(m.jobId) ?? { count: 0, scoreSum: 0 };
+      entry.count++;
+      entry.scoreSum += m.finalMatchScore;
+      jobMatchCount.set(m.jobId, entry);
+    }
+
+    const jobById = new Map(allJobs.map((j) => [j.id, j]));
+    const topJobsByMatchCount = Array.from(jobMatchCount.entries())
+      .map(([jobId, { count, scoreSum }]) => {
+        const j = jobById.get(jobId);
+        return {
+          jobId,
+          jobTitle: j?.title ?? `Job #${jobId}`,
+          company: j?.company ?? "Unknown",
+          matchCount: count,
+          avgScore: Math.round((scoreSum / count) * 100) / 100,
+        };
+      })
+      .sort((a, b) => b.matchCount - a.matchCount)
+      .slice(0, 3);
+
+    matchPerformance = {
+      avgFinalMatchScore,
+      avgCloseProbability,
+      totalMatches: allMatches.length,
+      topJobsByMatchCount,
+    };
+  }
+
   res.json({
     totalCandidates,
     stagedCount,
@@ -413,6 +494,8 @@ router.get("/stats", async (_req, res) => {
     queryScoreboardByQuery,
     templatePerformance,
     autoInsights: finalInsights,
+    parkReasonsBreakdown,
+    matchPerformance,
   });
 });
 
