@@ -253,34 +253,6 @@ export const insertTalentClusterSchema = createInsertSchema(talentClustersTable)
 export type TalentCluster = typeof talentClustersTable.$inferSelect;
 export type InsertTalentCluster = z.infer<typeof insertTalentClusterSchema>;
 
-export const knowledgeCategoryEnum = pgEnum("knowledge_category", [
-  "hook_pattern",
-  "candidate_behavior",
-  "market_signal",
-  "channel_insight",
-  "objection_pattern",
-  "auto_learned",
-]);
-
-export const knowledgeEntriesTable = pgTable("knowledge_entries", {
-  id: serial("id").primaryKey(),
-  source: text("source").notNull(),
-  category: knowledgeCategoryEnum("category").notNull().default("hook_pattern"),
-  rawContent: text("raw_content").notNull(),
-  summary: text("summary").notNull(),
-  insights: jsonb("insights").notNull().default({}),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-export const insertKnowledgeEntrySchema = createInsertSchema(knowledgeEntriesTable).omit({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
-});
-
-export type KnowledgeEntry = typeof knowledgeEntriesTable.$inferSelect;
-export type InsertKnowledgeEntry = z.infer<typeof insertKnowledgeEntrySchema>;
 
 export const scoringEventsTable = pgTable("scoring_events", {
   id: serial("id").primaryKey(),

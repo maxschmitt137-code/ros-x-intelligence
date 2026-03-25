@@ -10,6 +10,7 @@ import jobsRouter from "./jobs";
 import opportunitiesRouter from "./opportunities";
 import clustersRouter from "./clusters";
 import knowledgeRouter from "./knowledge";
+import decisionFeedRouter from "./decision-feed";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use("/jobs", jobsRouter);
 router.use(opportunitiesRouter);
 router.use("/clusters", clustersRouter);
 router.use("/knowledge", knowledgeRouter);
+router.use("/intel", decisionFeedRouter);
 
 export default router;

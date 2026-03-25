@@ -85,7 +85,7 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with p
 - **7 Candidate Archetypes**: Active Hunter, Dark Talent, Passive Builder, Freelance Contractor, Upskilling Switcher, Prestige Seeker, Security First
 
 ### Live Features
-- **Feed**: Ranked candidates by PE. Daily Brief (top 5 CONTACT NOW / THIS WEEK). Search filter.
+- **Decision Feed (Next Best Action Engine v1)**: Replaces the old Intelligence Feed. Computes `action_ev = success_prob × placement_value − friction_cost − risk_penalty` for each active candidate × action type pair. Serves the top 7 highest-EV actions per day, ranked strictly by EV. Applies hard constraints (cooldown, do-not-contact, ghosting risk, company dedup max 2). Action types: first_touch, follow_up, re_engage, address_objection, push_to_close. Each card shows: candidate avatar, name+role, action badge (color-coded), channel badge, EV bar, reason chip, Write Message CTA. Done logs outcome, Skip logs reason with feedback to nba_events table. Follow-up cadence enforcement: Day 3, Day 10, Day 17 entries created in contact_schedule. API: GET /api/intel/decision-feed, POST /api/intel/decision-feed/act, POST /api/intel/decision-feed/skip.
 - **AI Outreach Generator v2**: Context-aware message generation. POST /api/outreach/generate (accepts optional opportunityId and jobId) — uses structured chain-of-thought prompting (signals → hook selection → message → self-critique). Injects opportunity context (decisionSentence, whyNow, opportunityScore) and job context (title, stackCore, urgencyScore) when provided. GET /api/outreach/best-hook — pre-flight hook recommendation from hook×channel matrix. UI shows "Recommended: [hook]" chip before generation and "Why this message?" collapsible panel after generation (shows selected hook, signals used, confidence level). Model: gpt-4o-mini. German-aware for DE/AT/CH locations. Now injects 3-level knowledge context (hard context / proven patterns / caution layer) from Knowledge OS.
 - **GitHub Radar (Scout tab)**: 5 search buckets × 6 queries each. Live search → scoring → one-click import. Custom query support.
 - **Pipeline**: Kanban-style view by state.
@@ -120,6 +120,8 @@ ROS X is a full-stack recruiting intelligence system. Dark-mode dashboard with p
 - `company_truth` table: per-company behavioral signals — responseSpeedScore, offerAcceptanceScore, processQualityScore, roleClarityScore, candidateDropoffRisk, freelancerFitScore, silentHighPerformerFitScore, underutilizedFreelancerFitScore, averageTimeToDecision
 - `reengagement_suggestions` table: generated reengagement suggestions with suggestedHook, suggestedChannel, triggerReason, urgencyLevel, confidenceLevel, isActed
 - `scoring_events` table: immutable scoring event log — candidateId, roleId, scoredAt, replyProb, interestProb, placementProb, peScore, signalsSnapshot (JSON), weightConfigVersion — foundation for future model evaluation
+- `contact_schedule` table: follow-up cadence tracking — candidateId, roleId, actionType (nba_action_type), scheduledFor, sentAt, cooldownUntil, channel
+- `nba_events` table: NBA feedback loop — candidateId, actionType, actionEv, recommendedAt, actedOn (boolean|null), skipReason, outcomeReference
 
 ### Seed Data
 Run `pnpm --filter @workspace/scripts run seed-ros-x` to seed 10 demo candidates (skips if already seeded).
@@ -147,7 +149,8 @@ Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client insta
 
 - `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
 - `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/candidates.ts` — `candidatesTable`, `outcomesTable`, `roleTemplatesTable`, `candidateEventsTable` (decision memory layer), `knowledgeEntriesTable` (knowledge base)
+- `src/schema/candidates.ts` — `candidatesTable`, `outcomesTable`, `roleTemplatesTable`, `candidateEventsTable` (decision memory layer), `ghostingSignalsTable`, `talentClustersTable`
+- `src/schema/nba.ts` — `contactScheduleTable`, `nbaEventsTable` (NBA feedback loop)
 - `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
 - Exports: `.` (pool, db, schema), `./schema` (schema only)
 

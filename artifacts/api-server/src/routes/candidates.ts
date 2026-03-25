@@ -5,7 +5,6 @@ import {
   outcomesTable,
   candidateEventsTable,
   opportunitiesTable,
-  knowledgeEntriesTable,
   ghostingSignalsTable,
   scoringEventsTable,
 } from "@workspace/db/schema";
