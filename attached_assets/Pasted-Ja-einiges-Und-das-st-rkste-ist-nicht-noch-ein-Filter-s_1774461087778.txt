@@ -1,0 +1,206 @@
+Ja — einiges. Und das stärkste ist nicht noch ein Filter, sondern eine bessere Trennung der Ebenen.
+
+Was euch noch fehlt, sind vor allem diese 10 Dinge:
+
+1. Zwei getrennte Scores statt ein Mischscore
+Nicht alles in einen Wert pressen.
+Baue:
+	•	Qualification Score = kann die Person den Job wahrscheinlich?
+	•	Activation Score = ist die Person gerade beweglich/kontaktierbar?
+
+Dann erst:
+	•	Priority Score = Qualification × Activation × Reachability
+
+So verhinderst du, dass schwache Leute mit gutem “open to work”-Signal hochrutschen.
+
+2. Red-Flag Engine
+Nicht nur positive Signale sammeln.
+Extra Block mit harten Gegenargumenten:
+	•	Student / learner / fresher
+	•	keine echten Repos
+	•	nur Forks
+	•	nur Tutorial-Projekte
+	•	Bio zu generisch
+	•	keine Aktivität seit Monaten
+	•	widersprüchliche Signale (“not open to work”)
+	•	nur Meme-/Brand-Account statt echter Dev
+
+Am Ende:
+“Warum NICHT kontaktieren?”
+
+3. Evidence Density
+Der Score sollte nie so tun, als wäre er sicher, wenn die Daten dünn sind.
+Baue pro Kandidat:
+	•	evidenceCount
+	•	confidenceScore
+
+Beispiel:
+	•	Bio-Signal vorhanden = 1 Punkt Evidenz
+	•	Repo-Aktivität vorhanden = +1
+	•	klare Hauptsprache = +1
+	•	Standort plausibel = +1
+	•	echte Kontaktmöglichkeit = +1
+
+Dann:
+	•	Hoher Score + wenig Evidenz = nur beobachten
+	•	Hoher Score + viel Evidenz = handeln
+
+4. Tutorial-/Noise-Filter
+Sehr wichtig auf GitHub.
+Viele Accounts haben 10+ Repos, aber alles ist:
+	•	clone
+	•	tutorial
+	•	bootcamp
+	•	portfolio template
+	•	netflix clone
+	•	todo app
+	•	weather app
+	•	calculator
+
+Also: Repo-Namen und Descriptions scannen und negativ gewichten.
+
+5. Fork-vs-Build Ratio
+Du willst Builder, nicht nur Sammler.
+Messe:
+	•	Anteil eigener Repos
+	•	Anteil Forks
+	•	Anzahl Repos mit echter Description
+	•	Anzahl Repos mit Readme
+	•	Anzahl Repos mit mehreren Commits
+
+Das ist viel wertvoller als rohe Repo-Zahl.
+
+6. Activity Shape statt nur Aktivität
+Nicht nur “war aktiv”, sondern wie:
+	•	1 Tag alles hochgeladen, dann tot = schlecht
+	•	regelmäßig über Monate aktiv = gut
+	•	letzte Aktivität vor 300 Tagen = schlecht
+	•	in den letzten 14–30 Tagen wieder aktiver = Zustandsmoment
+
+Das ist fast wichtiger als die reine Repo-Qualität.
+
+7. Role Templates statt allgemeiner Suche
+Ihr braucht fertige Zielprofile:
+	•	Fullstack PHP/TS DACH
+	•	React/Node Mid-Level remote
+	•	Data Engineer dbt/Snowflake
+	•	ML Engineer Python/MLOps
+	•	UX/UI B2B Product Designer
+
+Für jedes Template:
+	•	Muss-Skills
+	•	Nice-to-have
+	•	Negativsignale
+	•	Min-Qualification
+	•	bevorzugte Länder
+	•	Hook-Empfehlung
+	•	Outreach-Kanal
+
+Dann sucht das System nicht “Developer allgemein”, sondern entlang echter Deals.
+
+8. Candidate Buckets nach Verwertbarkeit
+Nicht nur Feed.
+Neue Buckets:
+	•	Ready Now
+	•	Needs Validation
+	•	Warm Later
+	•	Low Signal
+	•	Wrong Fit but Useful Later
+
+Sonst landet zu viel halbgutes Zeug im selben Strom.
+
+9. Import nicht direkt, sondern Staging Queue
+Sehr wichtig.
+GitHub-Suche sollte nicht sofort in den Hauptfeed importieren.
+Erst:
+	•	Search Results
+	•	Auto-Scoring
+	•	Validation Layer
+	•	dann erst “Promote to Feed”
+
+So bleibt der echte Feed sauber.
+
+10. Search Memory / Dedup / Learning Loop
+Das System muss merken:
+	•	wen es schon gesehen hat
+	•	wen es schon importiert hat
+	•	wer Müll war
+	•	welche Query guten Output brachte
+	•	welche Query nur Anfänger brachte
+
+Dann kannst du Queries automatisch bewerten:
+	•	precision
+	•	hit rate
+	•	import rate
+	•	reply rate später
+
+Das macht euch über Zeit wirklich besser.
+
+Die nächsten cleversten Features wären für mich:
+
+A. Query Scoreboard
+Für jede GitHub-Query:
+	•	wie viele Treffer
+	•	wie viele qualifiziert
+	•	wie viele importiert
+	•	wie viele später kontaktiert
+	•	wie viele gut waren
+
+Dann weißt du endlich, welche Suchlogik Geld wert ist.
+
+B. “Human Review First” Panel
+Zeig pro Kandidat nur:
+	•	warum gefunden
+	•	warum interessant
+	•	warum riskant
+	•	promote / reject / park
+
+Das beschleunigt brutal.
+
+C. Deal-Backwards Search
+Wenn ein Auftrag kommt, sollte das System nicht allgemein suchen, sondern:
+	•	Rolle zerlegen
+	•	Muss-Skills extrahieren
+	•	Regionen setzen
+	•	Seniority-Spanne definieren
+	•	nur dafür passende Queries generieren
+
+D. Contactability realistischer machen
+Nicht nur E-Mail ja/nein.
+Sondern:
+	•	Website vorhanden
+	•	LinkedIn verlinkt
+	•	Twitter/X vorhanden
+	•	GitHub Sponsors/Website
+	•	klares Kontaktformular
+	•	Bio mit DM-Hinweis
+
+E. Geo/Cost/Fit Layer
+Gerade für dich wichtig:
+	•	Germany
+	•	Poland
+	•	Portugal
+	•	Spain
+	•	Bulgaria
+	•	Romania
+	•	Ukraine
+	•	UK nur selektiv
+
+Und dann je Land:
+	•	Zeitzone
+	•	Sprachfit
+	•	Kostenniveau
+	•	Remote-Üblichkeit
+	•	DACH-Kompatibilität
+
+Mein härtester Punkt ist aber dieser:
+
+Der größte Sprung kommt jetzt nicht durch “mehr suchen”
+
+sondern durch:
+
+bessere Vorselektion + besseres Rollenmodell + sauberer Feed
+
+Sonst skaliert ihr nur Noise.
+
+Wenn du willst, mache ich dir jetzt als Nächstes einen Elite Upgrade Plan in Replit-Agent-Sprache, ganz konkret in Modulen und Reihenfolge: Phase 1 sofort, Phase 2 danach, Phase 3 intelligent.
