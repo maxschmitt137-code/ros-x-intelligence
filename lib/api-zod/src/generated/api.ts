@@ -559,11 +559,9 @@ export const ListOutcomesResponseItem = zod.object({
   querySource: zod.string().nullish(),
   roleTemplateId: zod.number().nullish(),
   decisionSource: zod
-    .string()
+    .enum(["system_default", "template_override", "operator_override"])
     .nullish()
-    .describe(
-      "How the hook\/channel decision was made (system_default | template_override | operator_override)",
-    ),
+    .describe("How the hook/channel decision was made"),
   templateScoreDelta: zod
     .number()
     .nullish()
@@ -617,11 +615,9 @@ export const GetStatsResponse = zod.object({
       querySource: zod.string().nullish(),
       roleTemplateId: zod.number().nullish(),
       decisionSource: zod
-        .string()
+        .enum(["system_default", "template_override", "operator_override"])
         .nullish()
-        .describe(
-          "How the hook\/channel decision was made (system_default | template_override | operator_override)",
-        ),
+        .describe("How the hook/channel decision was made"),
       templateScoreDelta: zod
         .number()
         .nullish()
@@ -706,10 +702,25 @@ export const GetStatsResponse = zod.object({
       placed: zod.number(),
       avgQualScore: zod.number(),
       avgPlacementEnergy: zod.number(),
+      promotedRate: zod
+        .number()
+        .describe("Percentage of imported candidates promoted to active (imported→promoted)"),
+      contactedRate: zod
+        .number()
+        .describe("Percentage of promoted candidates that were contacted (promoted→contacted)"),
+      repliedRate: zod
+        .number()
+        .describe("Percentage of contacted candidates that replied (contacted→replied)"),
+      bookedRate: zod
+        .number()
+        .describe("Percentage of replied candidates that booked a call (replied→booked)"),
+      placedRate: zod
+        .number()
+        .describe("Percentage of booked candidates that were placed (booked→placed)"),
       importToBookedRate: zod
         .number()
         .describe(
-          "Percentage of imported candidates that resulted in a booking",
+          "Percentage of imported candidates that resulted in a booking (overall funnel)",
         ),
       contactToBookedRate: zod.number(),
       contactToRepliedRate: zod.number(),
