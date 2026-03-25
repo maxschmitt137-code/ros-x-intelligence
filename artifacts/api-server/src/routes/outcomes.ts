@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { outcomesTable, candidatesTable } from "@workspace/db/schema";
 import { desc, eq } from "drizzle-orm";
+import { autoLearnFromOutcome } from "./knowledge.js";
 
 const router: IRouter = Router();
 
@@ -44,6 +45,16 @@ router.post("/:candidateId", async (req, res) => {
     decisionSource: resolvedDecisionSource,
     templateScoreDelta: candidate?.templateScoreDelta ?? null,
   }).returning();
+
+  autoLearnFromOutcome({
+    candidateId,
+    outcomeType,
+    channel: channel ?? null,
+    hookUsed: hookUsed ?? null,
+    candidatePhase: candidate?.state ?? undefined,
+    sourceTier: outcomeType === "placed" ? "tier_1" : "tier_2",
+  }).catch(() => {});
+
   res.status(201).json(formatOutcome(outcome!));
 });
 

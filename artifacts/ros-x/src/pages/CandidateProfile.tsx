@@ -24,6 +24,7 @@ import {
   BarChart2,
   Target,
   CheckCircle2,
+  Brain,
 } from "lucide-react";
 
 type TabId = "overview" | "timeline" | "opportunities" | "outreach";
@@ -650,6 +651,8 @@ export default function CandidateProfile() {
 
         {activeTab === "outreach" && (
           <div className="space-y-6">
+            <KnowledgeInfluencePanel candidateId={candidateId} />
+
             <div className="glass-panel rounded-2xl p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-mono uppercase text-muted-foreground tracking-wider">Past Outcomes</h2>
@@ -728,6 +731,97 @@ export default function CandidateProfile() {
         <MessageModal candidate={candidate} onClose={() => setShowMessage(false)} />
       )}
     </Layout>
+  );
+}
+
+type FeedbackRecord = {
+  id: number;
+  patternId: number | null;
+  candidateId: number | null;
+  observedPattern: string | null;
+  observedOutcome: string;
+  confidence: number;
+  isPositive: boolean;
+  outreachContext: {
+    channel?: string;
+    hookUsed?: string;
+    patternIdsUsed?: number[];
+  } | null;
+  createdAt: string;
+};
+
+function KnowledgeInfluencePanel({ candidateId }: { candidateId: number }) {
+  const { data: feedback = [] } = useQuery<FeedbackRecord[]>({
+    queryKey: [`/api/knowledge/feedback`, candidateId],
+    queryFn: async () => {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/knowledge/feedback`);
+      if (!res.ok) throw new Error("Failed to fetch feedback");
+      const all: FeedbackRecord[] = await res.json();
+      return all.filter((f) => f.candidateId === candidateId || f.observedOutcome === "outreach_generated");
+    },
+  });
+
+  const candidateFeedback = feedback.filter((f) => f.candidateId === candidateId);
+  const outreachGenerations = candidateFeedback.filter((f) => f.observedOutcome === "outreach_generated");
+  const outcomeFeedback = candidateFeedback.filter((f) => f.observedOutcome !== "outreach_generated");
+
+  if (candidateFeedback.length === 0) return null;
+
+  return (
+    <div className="glass-panel rounded-2xl p-6 space-y-4">
+      <h2 className="text-sm font-mono uppercase text-muted-foreground tracking-wider flex items-center gap-2">
+        <Brain className="w-4 h-4 text-primary" />
+        Knowledge Influence
+      </h2>
+
+      {outreachGenerations.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">
+            {outreachGenerations.length} outreach generation{outreachGenerations.length > 1 ? "s" : ""} influenced by knowledge patterns
+          </p>
+          {outreachGenerations.slice(0, 3).map((f) => (
+            <div key={f.id} className="p-3 rounded-xl bg-primary/5 border border-primary/20 text-xs space-y-1">
+              <div className="flex items-center gap-2 text-primary font-medium">
+                <Sparkles className="w-3 h-3" />
+                {f.observedPattern ?? "Outreach generated"}
+                {f.outreachContext?.patternIdsUsed && f.outreachContext.patternIdsUsed.length > 0 && (
+                  <span className="text-muted-foreground">
+                    — influenced by {f.outreachContext.patternIdsUsed.length} pattern{f.outreachContext.patternIdsUsed.length > 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
+              {f.outreachContext?.channel && (
+                <div className="text-muted-foreground">
+                  Channel: {f.outreachContext.channel}
+                  {f.outreachContext.hookUsed ? ` · Hook: ${f.outreachContext.hookUsed}` : ""}
+                </div>
+              )}
+              <div className="text-muted-foreground/60">{formatDistanceToNow(new Date(f.createdAt), { addSuffix: true })}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {outcomeFeedback.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">Learning feedback from outcomes</p>
+          {outcomeFeedback.slice(0, 3).map((f) => (
+            <div key={f.id} className={clsx(
+              "p-3 rounded-xl border text-xs space-y-1",
+              f.isPositive ? "bg-success/5 border-success/20" : "bg-destructive/5 border-destructive/20"
+            )}>
+              <div className={clsx("font-medium", f.isPositive ? "text-success" : "text-destructive")}>
+                {f.isPositive ? "✓" : "✗"} {f.observedOutcome.replace(/_/g, " ")}
+              </div>
+              {f.observedPattern && <div className="text-muted-foreground">{f.observedPattern}</div>}
+              <div className="text-muted-foreground/60">
+                Confidence: {Math.round(f.confidence * 100)}% · {formatDistanceToNow(new Date(f.createdAt), { addSuffix: true })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

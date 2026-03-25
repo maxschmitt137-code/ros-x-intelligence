@@ -1,8 +1,9 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { candidatesTable, outcomesTable, opportunitiesTable, jobsTable, candidateJobMatchesTable, knowledgeEntriesTable } from "@workspace/db/schema";
-import { eq, desc } from "drizzle-orm";
+import { candidatesTable, outcomesTable, opportunitiesTable, jobsTable, candidateJobMatchesTable, knowledgePatternsTable, knowledgeFeedbackTable } from "@workspace/db/schema";
+import { eq, desc, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
+import { getRelevantPatterns } from "./knowledge.js";
 
 const router: IRouter = Router();
 
@@ -177,6 +178,39 @@ router.post("/generate", async (req, res) => {
 
   const contextUsed: string[] = ["candidate_profile", "hook_selection", "state_tone", "channel_format"];
 
+  const useCase = (c.state === "URGENT" || c.state === "SWITCHING") ? "first_touch" : "first_touch";
+  const { positivePatterns, failurePatterns } = await getRelevantPatterns({
+    channel,
+    phase: c.state,
+    useCase,
+    limit: 5,
+  });
+
+  let knowledgeSection = "";
+  const patternIdsUsed: number[] = [];
+
+  if (positivePatterns.length > 0) {
+    contextUsed.push("knowledge_patterns");
+    knowledgeSection += "\n## Level 2 — Proven Patterns (apply these)\n";
+    for (const { pattern } of positivePatterns) {
+      patternIdsUsed.push(pattern.id);
+      knowledgeSection += `- [${pattern.category.replace(/_/g, " ")}] ${pattern.summary}`;
+      if (pattern.whenToUse) knowledgeSection += ` (When: ${pattern.whenToUse})`;
+      knowledgeSection += "\n";
+    }
+  }
+
+  if (failurePatterns.length > 0) {
+    contextUsed.push("failure_patterns");
+    knowledgeSection += "\n## Level 3 — Caution Layer (avoid these)\n";
+    for (const { pattern } of failurePatterns) {
+      patternIdsUsed.push(pattern.id);
+      knowledgeSection += `- AVOID: ${pattern.summary}`;
+      if (pattern.whenNotToUse) knowledgeSection += ` (${pattern.whenNotToUse})`;
+      knowledgeSection += "\n";
+    }
+  }
+
   let opportunitySection = "";
   if (opportunity) {
     contextUsed.push("opportunity_score", "why_now", "decision_sentence");
@@ -225,31 +259,6 @@ ${stackFitSection}
   const confidenceLevel: "high" | "medium" | "low" =
     evidenceCount >= 4 ? "high" : evidenceCount >= 2 ? "medium" : "low";
 
-  // Fetch relevant knowledge entries to enrich the prompt
-  const allKnowledge = await db
-    .select()
-    .from(knowledgeEntriesTable)
-    .orderBy(desc(knowledgeEntriesTable.createdAt))
-    .limit(50);
-
-  // Prioritize entries relevant to the selected hook or channel
-  const relevantEntries = allKnowledge.filter((k) => {
-    const insights = k.insights as Record<string, unknown>;
-    const hookTypes = insights?.hookTypes as string[] | undefined;
-    const channels = insights?.channels as string[] | undefined;
-    if (hookTypes?.includes(selectedHook)) return true;
-    if (channels?.includes(channel)) return true;
-    return k.category === "hook_pattern" || k.category === "channel_insight" || k.category === "auto_learned";
-  }).slice(0, 5);
-
-  const knowledgeSection = relevantEntries.length > 0
-    ? `\n## Intelligence Base Context (proven patterns — weave naturally, don't quote directly)\n${relevantEntries.map((k, i) => `${i + 1}. [${k.category}] ${k.summary}`).join("\n")}\n`
-    : "";
-
-  if (relevantEntries.length > 0) {
-    contextUsed.push("knowledge_base");
-  }
-
   const systemPrompt = `You are a senior technical recruiter writing hyper-personalised outreach for the European tech market.
 Your goal: get a reply. Not to immediately offer a job. Build curiosity and rapport first.
 
@@ -263,7 +272,7 @@ Rules:
 - No filler phrases.
 - ${languageInstruction}`;
 
-  const userPrompt = `## Step 1 — Candidate Signals
+  const userPrompt = `## Level 1 — Hard Context (candidate profile, role, company, channel)
 Name: ${c.fullName ?? c.username}
 Username: @${c.username}
 Role: ${c.role ?? "Software Developer"}
@@ -276,25 +285,24 @@ Notes: ${c.notes ?? "None"}
 Qualification score: ${c.qualificationScore ?? "N/A"}/100
 Evidence count: ${evidenceCount} signals (${confidenceLevel} confidence)
 ${c.positiveSignals && c.positiveSignals.length > 0 ? `Positive signals: ${c.positiveSignals.join(", ")}` : ""}${opportunitySection}${jobSection}${knowledgeSection}
-## Step 2 — Hook Selection
+## Hook Selection
 Best outreach channel: ${channel}
 Selected hook type: ${HOOK_DISPLAY_LABELS[selectedHook] ?? selectedHook}
 Hook rationale: ${hookRationale}
 
 Hook instruction: ${hookGuidance}
 
-## Step 3 — Tone & Format
+## Tone & Format
 Tone instruction (based on market state/phase):
 ${tonGuidance}
 
 Format instruction (based on channel):
 ${channelFormat}
 
-## Step 4 — Generate Message
-Write the outreach message. Maximum 5 sentences. No filler.
+## Generate Message
+Write the outreach message. Maximum 5 sentences. No filler. Apply the proven patterns from Level 2 and avoid the failure patterns from Level 3 if provided.
 
-## Step 5 — Self-Critique (internal only, do not output)
-Before outputting: Does the opening avoid banned phrases? Is it under the word limit? Does it reference something specific? Is it in the correct language?
+Before outputting (internal check only): Does the opening avoid banned phrases? Is it under the word limit? Does it reference something specific? Is it in the correct language?
 
 Output only the final message — no preamble, no explanation, no labels.`;
 
@@ -317,6 +325,32 @@ Output only the final message — no preamble, no explanation, no labels.`;
       req.log.warn({ choice }, "empty message from openai");
     }
 
+    if (patternIdsUsed.length > 0 && message) {
+      await db.insert(knowledgeFeedbackTable).values({
+        candidateId: c.id,
+        observedPattern: `${selectedHook} on ${channel}`,
+        observedOutcome: "outreach_generated",
+        outreachContext: {
+          channel,
+          hookUsed: selectedHook,
+          phase: c.state,
+          patternIdsUsed,
+        },
+        confidence: 0.5,
+        shouldAffectScoring: false,
+        isPositive: true,
+      });
+
+      await db.update(knowledgePatternsTable)
+        .set({
+          usedInOutreachCount: sql`used_in_outreach_count + 1`,
+          updatedAt: new Date(),
+        })
+        .where(
+          eq(knowledgePatternsTable.id, patternIdsUsed[0]!)
+        );
+    }
+
     res.json({
       message,
       hookType: c.hookType,
@@ -328,6 +362,8 @@ Output only the final message — no preamble, no explanation, no labels.`;
       replyRate,
       contextUsed,
       confidenceLevel,
+      knowledgePatternsUsed: patternIdsUsed.length,
+      patternIdsUsed,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
