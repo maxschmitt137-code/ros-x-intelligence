@@ -1,0 +1,19 @@
+Komponente	Status	Bemerkung / Herkunft
+Episodisches Gedächtnis (DB)	Aktiv	Seit v1.6 verfügbar (Log aller Trades und Signale) . Wird im Master-Loop gespeist.
+Semantisches Gedächtnis (Index)	Aktiv	Seit v1.6 (BoW-Index für rationale Ähnlichkeit) . Nutzt frühere Erkenntnisse.
+Trust-Gewichtung (EWMA)	Aktiv	In v1.6 implementiert , in v17 als TrustGate-Modul weitergeführt.
+Human Feedback Hook	Potenziell (aktiv)	Infrastruktur vorhanden (Spalte hf_reward ), Einbindung in Entscheidungen ausstehend.
+Strategiemodule (Trend, MR, BO)	Aktiv	Kern seit v14/v16 . Keine veralteten Agents, neue Kombinationen möglich.
+Softmax/Signal-Combiner	Aktiv	Trend/MR-Signale kombiniert (Softmax in v17) .
+Experience-Cache (Warm-Start)	Aktiv	Seit v16 implementiert (beste Agentenkonfigurationen speichern) .
+Turbo-Overlay	Optional (aktiv)	Neu v17, kann bei starken Marktsignalen eingesetzt werden .
+Orchestrator / Engine-Main	Aktiv	Zentraler Controller (Engine entrypoint) . In v17 klar modulares Core-Design.
+Presets (Aggressionsprofile)	Aktiv	Vorkonfiguriert (v17: „panther“, „trex“, u.a.) . Früher getrennte Dateien vereinheitlicht (v17).
+Regime-/Sensor-Module (Awareness)	Aktiv	Marktregime-Erkennung ist vorgesehen (Awareness-Layer) .
+RSI/SMAGate, Indikatoren	Vorschlag/Future	Teilweise in früheren Ideen (z.B. Universal-Formel) angedacht. Könnte als universelle Regel ergänzt werden.
+Risiko-Manager (Drawdown/Stops)	Aktiv	Seit v16 (persistenter DD-Cooldown) , in v17 weiter verfeinert .
+Circuit Breaker / Day-Loss	Aktiv	Bestandteil des RiskManagers (Tagesverluststop) in v17.
+Volatilitäts-Targeting	Aktiv	In v16/17 integriert (Positionssizing nach Vol) .
+Quality Checks / Assertions	Aktiv	Umfangreiche Prüfungen in v17 (Datenvalidierung, Backtest-Checks) .
+Universal-Formel (Φ, π, Δ, Ω)	Konzept	Theoretischer Rahmen (aus Universal Formula Engine) – Teile (φ-Signale, Zyklusanalysen) sind umgesetzt.
+Meta-Kontrollebenen (Hermetik)	Aktiv	Vollständig in v17 spezifiziert (mentalism, correspondence, etc.) .

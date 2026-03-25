@@ -1,0 +1,38 @@
+Erweiterung: Auto-Reload & Wissens-Kurator
+
+Auto-Reload: Beim Start der Orchestrator-Engine soll automatisch das zuletzt beste Preset aus den bisherigen Läufen geladen werden. Dazu kann man z.B. die bisherigen Ergebnisse (z.B. summary.csv oder eine Datenbank) auslesen und den Preset mit der besten Performance auswählen (höchste Sharpe-/CAGR-Werte und moderater Drawdown). Im Python-Code des Orchestrators würde man nach dem Einlesen der Konfiguration in der main-Funktion prüfen, ob bereits Ergebnisse vorliegen. Beispielweise:
+
+import pandas as pd
+
+# Pfad zur Ergebnisdatei (z.B. summary.csv mit Kolonnen: preset, cagr, max_dd, ...)
+try:
+    df = pd.read_csv("summary.csv")
+    # Beispiel-Kriterium: Maximiere Sharpe und minimiere DD (oder nur cagr)
+    beste = df.sort_values(by=["sharpe_like"], ascending=False).iloc[0]
+    default_preset = beste["preset"]
+except FileNotFoundError:
+    default_preset = "panther"  # Fallback-Preset
+
+Anschließend setzt man default_preset als Vorgabe für run_once oder in den Argumenten des Orchestrators (args.preset = default_preset). Damit lädt das System automatisch beim Start das erfolgreichste Preset aus der Historie . Diese Methode entspricht dem üblichen Prinzip, die besten Einstellungen aus früheren Läufen direkt wiederzuverwenden, um das System konsistent und effizient zu starten.
+
+Wissens-Kurator: Hier geht es darum, Runs mit ungewöhnlichen Ergebnissen (insbesondere extrem hohem Drawdown) automatisch zu erkennen und entsprechend zu markieren. Man definiert Regeln, z.B. wenn der gemessene max_dd eines Runs 20–30 % (oder stärker) über dem Erwartungswert liegt, wird der Lauf als „heiß” (🔥) markiert, bei sehr niedrigen Drawdowns als „konservativ” (🌿). Praktisch kann man nach jedem Engine-Lauf im Code Folgendes tun:
+
+metrics = result["metrics"]
+cagr = metrics["cagr"]
+max_dd = metrics["max_dd"]
+tags = []
+# Schwellenwerte beispielhaft festlegen
+if max_dd > 0.25:
+    tags.append("🔥")   # sehr hoher Drawdown
+elif max_dd < 0.05:
+    tags.append("🌿")   # sehr niedriger Drawdown
+# Tags können in den Ergebnis-Metadaten gespeichert werden:
+result["meta"]["tags"] = tags
+
+Solche ungewöhnlichen (Ausreißer-)Ergebnisse sind quasi Anomalien – ähnlich wie in der Machine-Learning-Anomalie-Erkennung, wo Modelle trainiert werden, um Ausreißer zu finden . In der Praxis kann der “Wissens-Kurator” diese Tags nutzen, um künftige Entscheidungen zu beeinflussen: Beispielsweise könnten in der Vorschlagslogik für künftige Presets starkes Risiko (🔥) abgestraft oder vermieden und konservative Läufe (🌿) besonders beachtet werden. Die konkreten Regeln (Schwellen, Tag-Logik) lassen sich flexibel anpassen, z.B. basierend auf historischen Verteilungen der Kennzahlen.
+
+Implementierungsschritte (Kurzfassung):
+	•	Auto-Reload: Schon beim Start des Orchestrators die letzte Ergebnis-Datei einlesen, das beste Preset auswerten und als Default verwenden. Dies erspart manuelles Setzen und nutzt bewährte Konfigurationen automatisch wieder .
+	•	Wissens-Kurator: Nach jedem Lauf die Metriken auswerten, Ausreißer-Fälle erkennen (z.B. DD deutlich über Erwartung) und entsprechende Tags vergeben. Diese Tags kann man in der Datenbank oder Ausgabedateien speichern und bei der Auswahl neuer Presets oder Strategien berücksichtigen.
+
+Beide Features sorgen für mehr Automatisierung: Auto-Reload vermeidet manuelles Eingreifen, Wissens-Kurator führt eine Form von Qualitätskontrolle ein, indem er „heiße“ (risikoreiche) und „kühle“ (sichere) Läufe erkennt und diese Informationen in Entscheidungen einspeist.
