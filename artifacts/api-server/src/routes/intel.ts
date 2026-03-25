@@ -263,6 +263,12 @@ router.get("/stats", async (_req, res) => {
       .filter(([, v]) => v.count >= 2)
       .sort((a, b) => (b[1].booked / b[1].count) - (a[1].booked / a[1].count))[0]?.[0] ?? null;
 
+    // Full stage-transition rates
+    const promotedRate = imported > 0 ? Math.round((promoted / imported) * 100) : 0;
+    const contactedRate = promoted > 0 ? Math.round((contacted / promoted) * 100) : 0;
+    const repliedRate = contacted > 0 ? Math.round((replied / contacted) * 100) : 0;
+    const bookedRate = replied > 0 ? Math.round((booked / replied) * 100) : 0;
+    const placedRate = booked > 0 ? Math.round((placedCount / booked) * 100) : 0;
     const importToBookedRate = imported > 0 ? Math.round((booked / imported) * 100) : 0;
     const contactToBookedRate = contacted > 0 ? Math.round((booked / contacted) * 100) : 0;
     const contactToRepliedRate = contacted > 0 ? Math.round((replied / contacted) * 100) : 0;
@@ -278,6 +284,11 @@ router.get("/stats", async (_req, res) => {
       placed: placedCount,
       avgQualScore,
       avgPlacementEnergy,
+      promotedRate,
+      contactedRate,
+      repliedRate,
+      bookedRate,
+      placedRate,
       importToBookedRate,
       contactToBookedRate,
       contactToRepliedRate,
