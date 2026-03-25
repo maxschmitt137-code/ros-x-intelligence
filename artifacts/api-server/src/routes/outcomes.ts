@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { outcomesTable } from "@workspace/db/schema";
+import { outcomesTable, candidatesTable } from "@workspace/db/schema";
 import { desc, eq } from "drizzle-orm";
 
 const router: IRouter = Router();
@@ -13,15 +13,25 @@ router.get("/", async (_req, res) => {
 router.post("/:candidateId", async (req, res) => {
   const candidateId = parseInt(req.params["candidateId"] ?? "0", 10);
   if (isNaN(candidateId)) { res.status(400).json({ error: "Invalid candidateId" }); return; }
-  const { outcomeType, channel, hookUsed, notes, querySource, roleTemplateId } = req.body as {
+  const { outcomeType, channel, hookUsed, notes, querySource, roleTemplateId, decisionSource } = req.body as {
     outcomeType: string;
     channel?: string;
     hookUsed?: string;
     notes?: string;
     querySource?: string;
     roleTemplateId?: number;
+    decisionSource?: "system_default" | "template_override" | "operator_override";
   };
   if (!outcomeType) { res.status(400).json({ error: "outcomeType required" }); return; }
+
+  const [candidate] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, candidateId));
+
+  const inferredDecisionSource: "system_default" | "template_override" | "operator_override" =
+    roleTemplateId ? "template_override"
+    : (candidate?.importedWithRoleTemplateId ? "template_override" : "system_default");
+
+  const resolvedDecisionSource = decisionSource ?? inferredDecisionSource;
+
   const [outcome] = await db.insert(outcomesTable).values({
     candidateId,
     outcomeType: outcomeType as typeof outcomesTable.$inferInsert["outcomeType"],
@@ -30,6 +40,8 @@ router.post("/:candidateId", async (req, res) => {
     notes: notes ?? null,
     querySource: querySource ?? null,
     roleTemplateId: roleTemplateId ?? null,
+    decisionSource: resolvedDecisionSource,
+    templateScoreDelta: candidate?.templateScoreDelta ?? null,
   }).returning();
   res.status(201).json(formatOutcome(outcome!));
 });
@@ -44,6 +56,8 @@ function formatOutcome(o: typeof outcomesTable.$inferSelect) {
     notes: o.notes ?? null,
     querySource: o.querySource ?? null,
     roleTemplateId: o.roleTemplateId ?? null,
+    decisionSource: o.decisionSource ?? null,
+    templateScoreDelta: o.templateScoreDelta ?? null,
     createdAt: o.createdAt.toISOString(),
   };
 }

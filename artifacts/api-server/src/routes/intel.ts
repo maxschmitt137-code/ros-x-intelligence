@@ -178,14 +178,6 @@ router.get("/stats", async (_req, res) => {
     if (o.roleTemplateId) templateIdSet.add(o.roleTemplateId);
   }
 
-  // Build outcomesByCandidate with full outcome objects for hook/channel analytics
-  const fullOutcomesByCandidate = new Map<number, typeof outcomesTable.$inferSelect[]>();
-  for (const o of outcomes) {
-    const arr = fullOutcomesByCandidate.get(o.candidateId) ?? [];
-    arr.push(o);
-    fullOutcomesByCandidate.set(o.candidateId, arr);
-  }
-
   const templatePerformance = Array.from(templateIdSet).map((tplId) => {
     const tpl = templateById.get(tplId);
     const tplName = tpl?.name ?? `Template #${tplId}`;

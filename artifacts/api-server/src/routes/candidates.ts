@@ -272,9 +272,9 @@ router.post("/:id/outcomes", async (req, res) => {
     return;
   }
 
-  const inferredDecisionSource = data.roleTemplateId
-    ? "template_override"
-    : "system_default";
+  const inferredDecisionSource: "system_default" | "template_override" =
+    data.roleTemplateId ? "template_override"
+    : (candidate.importedWithRoleTemplateId ? "template_override" : "system_default");
   const decisionSource = (data.decisionSource as "system_default" | "template_override" | "operator_override" | null | undefined) ?? inferredDecisionSource;
 
   const [outcome] = await db.insert(outcomesTable).values({
