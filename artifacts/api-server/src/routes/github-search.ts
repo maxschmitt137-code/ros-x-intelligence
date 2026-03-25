@@ -684,6 +684,10 @@ router.post("/run", async (req, res) => {
       // Check if already in DB
       const existing = await db.select().from(candidatesTable).where(eq(candidatesTable.username, user.login));
 
+      // Role template overrides: hook and channel recommendations take precedence over archetype defaults
+      const effectiveHookType = roleTemplate?.hookRecommendation ?? scores.hookType;
+      const effectiveBestChannel = roleTemplate?.channelRecommendation ?? scores.bestChannel;
+
       results.push({
         username: user.login,
         fullName: user.name,
@@ -698,6 +702,8 @@ router.post("/run", async (req, res) => {
         email: user.email,
         blog: user.blog,
         ...scores,
+        hookType: effectiveHookType,
+        bestChannel: effectiveBestChannel,
         outreachPriority,
         placementEnergy,
         alreadyImported: existing.length > 0,
@@ -768,6 +774,17 @@ router.post("/import", async (req, res) => {
   const outreachPriority = computeOutreachPriority(scores.alphaScore, scores.switchProbability, scores.contactability);
   const placementEnergy = computePlacementEnergy(scores.alphaScore, scores.switchProbability, scores.contactability, scores.state);
 
+  // Fetch role template for import override
+  let importRoleTemplate: typeof roleTemplatesTable.$inferSelect | null = null;
+  if (importRoleTemplateId) {
+    const [tpl] = await db.select().from(roleTemplatesTable).where(eq(roleTemplatesTable.id, importRoleTemplateId));
+    importRoleTemplate = tpl ?? null;
+  }
+
+  // Role template overrides: hook and channel recommendations take precedence over archetype defaults
+  const finalHookType = importRoleTemplate?.hookRecommendation ?? scores.hookType;
+  const finalBestChannel = importRoleTemplate?.channelRecommendation ?? scores.bestChannel;
+
   // Infer stack from repo languages if not provided
   const finalStack = (stack && stack.length > 0) ? stack : scores.repoLanguages;
 
@@ -800,8 +817,8 @@ router.post("/import", async (req, res) => {
     importedFromBucket: bucket ?? null,
     importedFromQuery: sourceQuery ?? null,
     importedWithRoleTemplateId: importRoleTemplateId ?? null,
-    hookType: scores.hookType,
-    bestChannel: scores.bestChannel,
+    hookType: finalHookType,
+    bestChannel: finalBestChannel,
     switchReason: scores.switchReason,
     notes: user.bio ?? null,
   }).returning();

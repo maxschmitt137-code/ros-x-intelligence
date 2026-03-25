@@ -9,9 +9,10 @@ type Props = {
   onLogOutcome: (candidate: Candidate) => void;
   onGenerateMessage: (candidate: Candidate) => void;
   index: number;
+  templateName?: string | null;
 };
 
-export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, index }: Props) {
+export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, index, templateName }: Props) {
   let priorityLabel = "PARK 90 DAYS";
   let priorityColor = "text-destructive border-destructive/30 bg-destructive/10 shadow-[0_0_10px_rgba(239,68,68,0.2)]";
   
@@ -98,6 +99,7 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
             switchReason={candidate.switchReason}
             state={candidate.state}
             compact={false}
+            templateName={templateName}
           />
         </div>
 

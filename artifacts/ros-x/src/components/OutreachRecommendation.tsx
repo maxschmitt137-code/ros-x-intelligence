@@ -8,6 +8,7 @@ interface OutreachRecommendationProps {
   switchReason: string | null | undefined;
   state: string | null | undefined;
   compact?: boolean;
+  templateName?: string | null;
 }
 
 interface Recommendation {
@@ -78,6 +79,7 @@ export function OutreachRecommendation({
   switchReason,
   state,
   compact = false,
+  templateName,
 }: OutreachRecommendationProps) {
   const rec = deriveRecommendation(hookType, bestChannel, candidateType, switchReason, state);
 
@@ -97,9 +99,12 @@ export function OutreachRecommendation({
 
   return (
     <div className="bg-secondary/20 border border-border/30 rounded-xl p-3 space-y-2.5 text-xs">
-      <div className="flex items-center gap-2 mb-1">
+      <div className="flex items-center gap-2 mb-1 flex-wrap">
         <MessageSquare className="w-3.5 h-3.5 text-primary" />
         <span className="font-mono font-semibold text-white text-[11px] uppercase tracking-wider">Outreach Recommendation</span>
+        {templateName && (
+          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-primary/15 text-primary border border-primary/30">{templateName}</span>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-2">

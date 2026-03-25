@@ -4,11 +4,12 @@ import { CandidateCard } from "@/components/CandidateCard";
 import { OutcomeModal } from "@/components/OutcomeModal";
 import { MessageModal } from "@/components/MessageModal";
 import { DailyBrief } from "@/components/DailyBrief";
-import { useListCandidates, type Candidate } from "@workspace/api-client-react";
+import { useListCandidates, useListRoleTemplates, type Candidate } from "@workspace/api-client-react";
 import { RefreshCw, Search, Filter, Target } from "lucide-react";
 
 export default function Feed() {
   const { data: candidates, isLoading, isError, isFetching } = useListCandidates({ tab: 'feed' });
+  const { data: roleTemplates } = useListRoleTemplates();
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
   const [messageCandidate, setMessageCandidate] = useState<Candidate | null>(null);
   const [search, setSearch] = useState("");
@@ -86,6 +87,7 @@ export default function Feed() {
                   index={idx}
                   onLogOutcome={setSelectedCandidate}
                   onGenerateMessage={setMessageCandidate}
+                  templateName={candidate.importedWithRoleTemplateId ? (roleTemplates?.find(t => t.id === candidate.importedWithRoleTemplateId)?.name ?? null) : null}
                 />
               </div>
             ))}
@@ -99,6 +101,8 @@ export default function Feed() {
           candidateName={selectedCandidate.fullName || selectedCandidate.username}
           querySource={selectedCandidate.importedFromQuery}
           roleTemplateId={selectedCandidate.importedWithRoleTemplateId}
+          hookUsed={selectedCandidate.hookType}
+          channel={selectedCandidate.bestChannel}
           onClose={() => setSelectedCandidate(null)}
         />
       )}
