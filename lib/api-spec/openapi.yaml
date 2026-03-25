@@ -273,6 +273,53 @@ components:
           type: number
           nullable: true
           description: Days until window closes
+        qualificationScore:
+          type: number
+          nullable: true
+          description: Qualification score 0-100 (can they do the job?)
+        activationScore:
+          type: number
+          nullable: true
+          description: Activation score 0-1 (are they moveable right now?)
+        priorityScore:
+          type: number
+          nullable: true
+          description: Priority score used for feed ranking
+        evidenceCount:
+          type: integer
+          nullable: true
+          description: Number of positive signals found (0-5)
+        confidenceLevel:
+          type: string
+          nullable: true
+          enum: [low, medium, high]
+          description: Confidence in the score
+        redFlagCount:
+          type: integer
+          nullable: true
+          description: Number of red flags detected
+        redFlags:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: List of red flag reasons
+        positiveSignals:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: List of positive signal reasons
+        forkRatio:
+          type: number
+          nullable: true
+          description: Ratio of forked repos to total repos
+        repoLanguages:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: Languages detected from real repos
         createdAt:
           type: string
           format: date-time

@@ -58,6 +58,43 @@ export const ListCandidatesResponseItem = zod.object({
   notes: zod.string().nullish(),
   lastOutreach: zod.date().nullish(),
   windowDecay: zod.number().nullish().describe("Days until window closes"),
+  qualificationScore: zod
+    .number()
+    .nullish()
+    .describe("Qualification score 0-100 (can they do the job?)"),
+  activationScore: zod
+    .number()
+    .nullish()
+    .describe("Activation score 0-1 (are they moveable right now?)"),
+  priorityScore: zod
+    .number()
+    .nullish()
+    .describe("Priority score used for feed ranking"),
+  evidenceCount: zod
+    .number()
+    .nullish()
+    .describe("Number of positive signals found (0-5)"),
+  confidenceLevel: zod
+    .enum(["low", "medium", "high"])
+    .nullish()
+    .describe("Confidence in the score"),
+  redFlagCount: zod.number().nullish().describe("Number of red flags detected"),
+  redFlags: zod
+    .array(zod.string())
+    .nullish()
+    .describe("List of red flag reasons"),
+  positiveSignals: zod
+    .array(zod.string())
+    .nullish()
+    .describe("List of positive signal reasons"),
+  forkRatio: zod
+    .number()
+    .nullish()
+    .describe("Ratio of forked repos to total repos"),
+  repoLanguages: zod
+    .array(zod.string())
+    .nullish()
+    .describe("Languages detected from real repos"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -132,6 +169,43 @@ export const GetCandidateResponse = zod.object({
   notes: zod.string().nullish(),
   lastOutreach: zod.date().nullish(),
   windowDecay: zod.number().nullish().describe("Days until window closes"),
+  qualificationScore: zod
+    .number()
+    .nullish()
+    .describe("Qualification score 0-100 (can they do the job?)"),
+  activationScore: zod
+    .number()
+    .nullish()
+    .describe("Activation score 0-1 (are they moveable right now?)"),
+  priorityScore: zod
+    .number()
+    .nullish()
+    .describe("Priority score used for feed ranking"),
+  evidenceCount: zod
+    .number()
+    .nullish()
+    .describe("Number of positive signals found (0-5)"),
+  confidenceLevel: zod
+    .enum(["low", "medium", "high"])
+    .nullish()
+    .describe("Confidence in the score"),
+  redFlagCount: zod.number().nullish().describe("Number of red flags detected"),
+  redFlags: zod
+    .array(zod.string())
+    .nullish()
+    .describe("List of red flag reasons"),
+  positiveSignals: zod
+    .array(zod.string())
+    .nullish()
+    .describe("List of positive signal reasons"),
+  forkRatio: zod
+    .number()
+    .nullish()
+    .describe("Ratio of forked repos to total repos"),
+  repoLanguages: zod
+    .array(zod.string())
+    .nullish()
+    .describe("Languages detected from real repos"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),
@@ -186,6 +260,43 @@ export const UpdateCandidateResponse = zod.object({
   notes: zod.string().nullish(),
   lastOutreach: zod.date().nullish(),
   windowDecay: zod.number().nullish().describe("Days until window closes"),
+  qualificationScore: zod
+    .number()
+    .nullish()
+    .describe("Qualification score 0-100 (can they do the job?)"),
+  activationScore: zod
+    .number()
+    .nullish()
+    .describe("Activation score 0-1 (are they moveable right now?)"),
+  priorityScore: zod
+    .number()
+    .nullish()
+    .describe("Priority score used for feed ranking"),
+  evidenceCount: zod
+    .number()
+    .nullish()
+    .describe("Number of positive signals found (0-5)"),
+  confidenceLevel: zod
+    .enum(["low", "medium", "high"])
+    .nullish()
+    .describe("Confidence in the score"),
+  redFlagCount: zod.number().nullish().describe("Number of red flags detected"),
+  redFlags: zod
+    .array(zod.string())
+    .nullish()
+    .describe("List of red flag reasons"),
+  positiveSignals: zod
+    .array(zod.string())
+    .nullish()
+    .describe("List of positive signal reasons"),
+  forkRatio: zod
+    .number()
+    .nullish()
+    .describe("Ratio of forked repos to total repos"),
+  repoLanguages: zod
+    .array(zod.string())
+    .nullish()
+    .describe("Languages detected from real repos"),
   createdAt: zod.date(),
   updatedAt: zod.date(),
   lastOutcomeType: zod.string().nullish(),

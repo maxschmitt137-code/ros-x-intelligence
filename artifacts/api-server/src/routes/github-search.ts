@@ -8,29 +8,31 @@ const router: IRouter = Router();
 const GITHUB_TOKEN = process.env["GITHUB_TOKEN"];
 const GITHUB_API = "https://api.github.com";
 
+// ─── SEARCH BUCKETS ───────────────────────────────────────────────────────────
+
 const SEARCH_BUCKETS: Record<string, { label: string; description: string; queries: string[] }> = {
   underutilized_freelancers: {
     label: "Underutilized Freelancers",
     description: "Freelancers with good stack, low visibility, open signal in bio",
     queries: [
-      "freelance developer in:bio location:germany type:user repos:>5 followers:<80",
-      "freelance fullstack in:bio location:germany language:typescript repos:>8 followers:<100",
-      "contractor in:bio location:germany language:php repos:>5 followers:<80",
-      "available for hire in:bio location:germany language:javascript repos:>5",
-      "consulting in:bio location:poland language:typescript repos:>6 followers:<90",
-      "independent in:bio location:portugal language:javascript repos:>6 followers:<90",
+      "freelance developer in:bio location:germany type:user repos:>8 followers:5..100",
+      "freelance fullstack in:bio location:germany language:typescript repos:>8 followers:5..120",
+      "contractor in:bio location:germany language:php repos:>8 followers:5..100",
+      "available for hire in:bio location:germany language:javascript repos:>8 followers:>5",
+      "consulting in:bio location:poland language:typescript repos:>8 followers:5..90",
+      "independent in:bio location:portugal language:javascript repos:>8 followers:5..90",
     ],
   },
   active_hunters: {
     label: "Active Hunters",
     description: "Openly looking — fast response rate, direct outreach works",
     queries: [
-      '"open to work" in:bio language:typescript type:user',
-      '"looking for opportunities" in:bio language:python type:user',
-      '"available for work" in:bio language:javascript type:user',
-      '"open to opportunities" in:bio location:europe type:user',
-      '"seeking" in:bio developer location:germany type:user',
-      '"remote work" in:bio language:typescript repos:>5',
+      '"open to work" in:bio language:typescript type:user repos:>5 followers:>5',
+      '"looking for opportunities" in:bio language:python type:user repos:>5 followers:>5',
+      '"available for work" in:bio language:javascript type:user repos:>5 followers:>5',
+      '"open to opportunities" in:bio location:europe type:user repos:>5 followers:>5',
+      '"seeking" in:bio developer location:germany type:user repos:>5 followers:>5',
+      '"remote work" in:bio language:typescript repos:>8 followers:>5',
     ],
   },
   silent_high_performers: {
@@ -38,7 +40,7 @@ const SEARCH_BUCKETS: Record<string, { label: string; description: string; queri
     description: "Many repos, low followers — substance over visibility",
     queries: [
       "location:germany language:typescript repos:>20 followers:5..80",
-      "location:germany language:php repos:>15 followers:3..60",
+      "location:germany language:php repos:>15 followers:5..60",
       "location:germany language:python repos:>20 followers:5..100",
       "location:poland language:typescript repos:>25 followers:5..80",
       "location:portugal language:javascript repos:>18 followers:5..70",
@@ -49,12 +51,12 @@ const SEARCH_BUCKETS: Record<string, { label: string; description: string; queri
     label: "Senior DACH / Nearshore Fit",
     description: "PHP / TS / Node — freshcells-compatible stack in DACH & nearshore",
     queries: [
-      "location:germany language:php repos:>10 followers:<150",
-      "location:germany language:typescript repos:>12 followers:<150",
-      "location:germany language:javascript repos:>15 followers:<150",
-      "location:poland language:php repos:>8 followers:<100",
-      "location:poland language:typescript repos:>10 followers:<120",
-      "location:portugal language:typescript repos:>10 followers:<120",
+      "location:germany language:php repos:>10 followers:5..150",
+      "location:germany language:typescript repos:>12 followers:5..150",
+      "location:germany language:javascript repos:>15 followers:5..150",
+      "location:poland language:php repos:>8 followers:5..100",
+      "location:poland language:typescript repos:>10 followers:5..120",
+      "location:portugal language:typescript repos:>10 followers:5..120",
     ],
   },
   repo_discovery: {
@@ -70,95 +72,7 @@ const SEARCH_BUCKETS: Record<string, { label: string; description: string; queri
   },
 };
 
-function computeOutreachPriority(alpha: number, sw: number, contact: number): number {
-  return Math.round(Math.min((alpha * 0.45) + (sw * 0.35) + (contact * 0.20), 1.0) * 1000) / 1000;
-}
-
-function computePlacementEnergy(alpha: number, sw: number, contact: number, state: string): number {
-  const stateMultiplier = state === "URGENT" ? 1.0 : state === "SWITCHING" ? 0.85 : state === "OPENING" ? 0.6 : 0.3;
-  return Math.min(Math.round((alpha * 0.4 + sw * 0.4 + contact * 0.2) * stateMultiplier * 100), 100);
-}
-
-function scoreBio(bio: string | null): { switchProbability: number; state: string; switchReason: string; hookType: string } {
-  const text = (bio ?? "").toLowerCase();
-  const openSignals = ["open to work", "looking for", "available for", "seeking", "open to opportunities", "hire me", "available", "job hunt"];
-  const freelanceSignals = ["freelance", "contractor", "consulting", "independent", "self-employed", "available for hire"];
-  const switchSignals = ["previously", "ex-", "former", "left", "moved on", "new chapter"];
-  const upskillSignals = ["learning", "studying", "transitioning", "switching to", "building with ai", "exploring"];
-
-  let sw = 0.25;
-  let hookType = "soft_curiosity";
-  let switchReason = "";
-  const reasons: string[] = [];
-
-  for (const s of openSignals) {
-    if (text.includes(s)) { sw = Math.max(sw, 0.85); hookType = "direct_job_pitch"; reasons.push("Open signal in bio"); break; }
-  }
-  for (const s of freelanceSignals) {
-    if (text.includes(s)) { sw = Math.max(sw, 0.72); hookType = "distribution_fix"; reasons.push("Freelance signal"); break; }
-  }
-  for (const s of switchSignals) {
-    if (text.includes(s)) { sw = Math.max(sw, 0.65); hookType = "trajectory"; reasons.push("Career transition signal"); break; }
-  }
-  for (const s of upskillSignals) {
-    if (text.includes(s)) { sw = Math.max(sw, 0.58); hookType = "trajectory"; reasons.push("Upskilling signal"); break; }
-  }
-
-  switchReason = reasons.join(", ") || "No explicit signal";
-
-  let state = "STABLE";
-  if (sw >= 0.80) state = "SWITCHING";
-  else if (sw >= 0.60) state = "OPENING";
-  else if (sw >= 0.45) state = "OPENING";
-
-  return { switchProbability: sw, state, switchReason, hookType };
-}
-
-function scoreProfile(user: GitHubUser, bucket: string): {
-  alphaScore: number;
-  switchProbability: number;
-  contactability: number;
-  state: string;
-  candidateType: string;
-  hookType: string;
-  bestChannel: string;
-  switchReason: string;
-} {
-  const repos = user.public_repos ?? 0;
-  const followers = user.followers ?? 0;
-  const bio = user.bio ?? "";
-
-  // Alpha score: repos (log-scaled) + follower signal
-  const repoScore = Math.min(Math.log10(Math.max(repos, 1)) / Math.log10(50), 1.0);
-  const followerScore = followers > 0 ? Math.min(followers / 200, 1.0) : 0.1;
-  const alphaScore = Math.round((repoScore * 0.7 + followerScore * 0.3) * 100) / 100;
-
-  // Switch probability from bio analysis
-  const { switchProbability, state, switchReason, hookType } = scoreBio(bio);
-
-  // Contactability: email > website > nothing
-  let contactability = 0.25;
-  if (user.email) contactability = 0.85;
-  else if (user.blog) contactability = 0.60;
-  else if (user.twitter_username) contactability = 0.45;
-
-  // Best channel
-  let bestChannel = "GitHub DM";
-  if (user.email) bestChannel = "Email";
-  else if (user.twitter_username) bestChannel = "Twitter/X";
-
-  // Candidate type from bucket
-  const bucketTypeMap: Record<string, string> = {
-    underutilized_freelancers: "Freelance Contractor",
-    active_hunters: "Active Hunter",
-    silent_high_performers: "Dark Talent",
-    dach_senior_fit: "Passive Builder",
-    repo_discovery: "Dark Talent",
-  };
-  const candidateType = bucketTypeMap[bucket] ?? "Passive Builder";
-
-  return { alphaScore, switchProbability, contactability, state, candidateType, hookType, bestChannel, switchReason };
-}
+// ─── TYPES ────────────────────────────────────────────────────────────────────
 
 interface GitHubUser {
   login: string;
@@ -178,6 +92,384 @@ interface GitHubUser {
   created_at: string;
 }
 
+interface GitHubRepo {
+  name: string;
+  fork: boolean;
+  stargazers_count: number;
+  pushed_at: string;
+  language: string | null;
+  description: string | null;
+  owner: { login: string };
+}
+
+// ─── HARD REJECTION FILTERS ──────────────────────────────────────────────────
+
+const REJECTION_BIO_SIGNALS = [
+  "student", "beginner", "learner", "aspiring", "bootcamp", "fresher",
+  "newbie", "learning to code", "junior developer looking", "first job",
+  "entry level", "no experience", "self-taught beginner",
+];
+
+function hardRejectCheck(user: GitHubUser): { rejected: boolean; reason: string } {
+  if ((user.public_repos ?? 0) < 3) {
+    return { rejected: true, reason: `Too few public repos (${user.public_repos ?? 0} < 3)` };
+  }
+  if (!user.bio || user.bio.trim().length < 5) {
+    return { rejected: true, reason: "No bio — insufficient qualification data" };
+  }
+  const bioLower = user.bio.toLowerCase();
+  for (const signal of REJECTION_BIO_SIGNALS) {
+    if (bioLower.includes(signal)) {
+      return { rejected: true, reason: `Bio contains disqualifying signal: "${signal}"` };
+    }
+  }
+  return { rejected: false, reason: "" };
+}
+
+// ─── TUTORIAL / LOW-QUALITY REPO DETECTION ───────────────────────────────────
+
+const TUTORIAL_NAMES = [
+  "todo", "todo-app", "todoapp", "netflix-clone", "netflix_clone",
+  "weather-app", "weather_app", "calculator", "bootcamp", "clone",
+  "tutorial", "course", "udemy", "practice", "test-project", "hello-world",
+  "my-first", "learning", "demo", "sample", "example-project",
+];
+
+function isTutorialRepo(repoName: string, description: string | null): boolean {
+  const name = repoName.toLowerCase();
+  const desc = (description ?? "").toLowerCase();
+  for (const t of TUTORIAL_NAMES) {
+    if (name.includes(t)) return true;
+  }
+  if (desc.includes("following along") || desc.includes("tutorial") || desc.includes("course project")) return true;
+  return false;
+}
+
+// ─── RED FLAG ENGINE ─────────────────────────────────────────────────────────
+
+interface RedFlagResult {
+  redFlagCount: number;
+  redFlags: string[];
+}
+
+function computeRedFlags(user: GitHubUser, repos: GitHubRepo[]): RedFlagResult {
+  const flags: string[] = [];
+
+  if (repos.length > 0) {
+    const forkCount = repos.filter((r) => r.fork).length;
+    const forkRatio = forkCount / repos.length;
+    if (forkRatio > 0.8) flags.push(`High fork ratio (${Math.round(forkRatio * 100)}% forks)`);
+
+    const tutorialCount = repos.filter((r) => isTutorialRepo(r.name, r.description)).length;
+    if (tutorialCount >= 3) flags.push(`${tutorialCount} tutorial/clone repos detected`);
+
+    const totalStars = repos.reduce((s, r) => s + (r.stargazers_count ?? 0), 0);
+    if (totalStars === 0 && repos.length >= 5) flags.push("Zero stars across all repos");
+
+    const sixMonthsAgo = Date.now() - 180 * 24 * 60 * 60 * 1000;
+    const hasRecentActivity = repos.some((r) => r.pushed_at && new Date(r.pushed_at).getTime() > sixMonthsAgo);
+    if (!hasRecentActivity) flags.push("No activity in 180+ days");
+  }
+
+  const bioLower = (user.bio ?? "").toLowerCase();
+  if (bioLower.includes("not open to work") || bioLower.includes("not available") || bioLower.includes("not looking")) {
+    flags.push("Bio explicitly states not available");
+  }
+
+  return { redFlagCount: flags.length, redFlags: flags };
+}
+
+// ─── BIO SCORING ─────────────────────────────────────────────────────────────
+
+function scoreBio(bio: string | null): {
+  switchProbability: number;
+  activationScore: number;
+  state: string;
+  switchReason: string;
+  hookType: string;
+  positiveSignals: string[];
+} {
+  const text = (bio ?? "").toLowerCase();
+  const openSignals = ["open to work", "looking for", "available for", "seeking", "open to opportunities", "hire me", "available", "job hunt"];
+  const freelanceSignals = ["freelance", "contractor", "consulting", "independent", "self-employed", "available for hire"];
+  const switchSignals = ["previously", "ex-", "former", "left", "moved on", "new chapter"];
+  const upskillSignals = ["learning", "studying", "transitioning", "switching to", "building with ai", "exploring"];
+
+  let sw = 0.25;
+  let hookType = "soft_curiosity";
+  const reasons: string[] = [];
+  const positiveSignals: string[] = [];
+
+  for (const s of openSignals) {
+    if (text.includes(s)) {
+      sw = Math.max(sw, 0.85);
+      hookType = "direct_job_pitch";
+      reasons.push("Open signal in bio");
+      positiveSignals.push("Open to work signal");
+      break;
+    }
+  }
+  for (const s of freelanceSignals) {
+    if (text.includes(s)) {
+      sw = Math.max(sw, 0.72);
+      hookType = "distribution_fix";
+      reasons.push("Freelance signal");
+      positiveSignals.push("Freelance/contractor signal");
+      break;
+    }
+  }
+  for (const s of switchSignals) {
+    if (text.includes(s)) {
+      sw = Math.max(sw, 0.65);
+      hookType = "trajectory";
+      reasons.push("Career transition signal");
+      positiveSignals.push("Career transition signal");
+      break;
+    }
+  }
+  for (const s of upskillSignals) {
+    if (text.includes(s)) {
+      sw = Math.max(sw, 0.58);
+      hookType = "trajectory";
+      reasons.push("Upskilling signal");
+      positiveSignals.push("Upskilling signal");
+      break;
+    }
+  }
+
+  const switchReason = reasons.join(", ") || "No explicit signal";
+
+  let state = "STABLE";
+  if (sw >= 0.80) state = "SWITCHING";
+  else if (sw >= 0.60) state = "OPENING";
+  else if (sw >= 0.45) state = "OPENING";
+
+  // Activation score = switch probability + account age recency bonus (handled separately)
+  const activationScore = sw;
+
+  return { switchProbability: sw, activationScore, state, switchReason, hookType, positiveSignals };
+}
+
+// ─── QUALIFICATION SCORE ──────────────────────────────────────────────────────
+
+interface QualificationResult {
+  qualificationScore: number;
+  forkRatio: number;
+  repoLanguages: string[];
+  positiveSignalsFromRepos: string[];
+}
+
+function computeQualificationScore(
+  user: GitHubUser,
+  repos: GitHubRepo[],
+  redFlagCount: number
+): QualificationResult {
+  const repos_count = user.public_repos ?? 0;
+  const followers = user.followers ?? 0;
+  const bio = user.bio ?? "";
+
+  // --- Repo substance (0-35 pts) ---
+  const repoScore = Math.min(Math.log10(Math.max(repos_count, 1)) / Math.log10(50), 1.0) * 35;
+
+  // --- Follower credibility (0-15 pts) ---
+  const followerScore = followers > 0 ? Math.min(followers / 200, 1.0) * 15 : 1.5;
+
+  // --- Bio quality (0-15 pts): length, tech terms ---
+  const techTerms = ["typescript", "javascript", "python", "php", "react", "node", "vue", "angular",
+    "golang", "rust", "java", "kotlin", "swift", "fullstack", "backend", "frontend",
+    "ml", "ai", "devops", "kubernetes", "aws", "docker", "graphql", "api"];
+  const bioLower = bio.toLowerCase();
+  const techMatches = techTerms.filter((t) => bioLower.includes(t)).length;
+  const bioScore = Math.min(bio.length / 150, 1.0) * 8 + Math.min(techMatches / 3, 1.0) * 7;
+
+  // --- Repo enrichment from real repos (0-25 pts) ---
+  let repoEnrichmentScore = 0;
+  const positiveSignalsFromRepos: string[] = [];
+  const repoLanguagesSet = new Set<string>();
+  let forkRatio = 0;
+
+  if (repos.length > 0) {
+    const ownedRepos = repos.filter((r) => !r.fork);
+    forkRatio = (repos.length - ownedRepos.length) / repos.length;
+
+    // Language diversity from real repos
+    for (const r of repos) {
+      if (r.language) repoLanguagesSet.add(r.language);
+    }
+    const langDiversity = Math.min(repoLanguagesSet.size / 3, 1.0) * 8;
+
+    // Recent activity bonus
+    const threeMonthsAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const recentRepos = repos.filter((r) => r.pushed_at && new Date(r.pushed_at).getTime() > threeMonthsAgo);
+    const activityScore = Math.min(recentRepos.length / 3, 1.0) * 7;
+    if (recentRepos.length > 0) positiveSignalsFromRepos.push(`${recentRepos.length} repos active in last 90 days`);
+
+    // Star signal (own repos only)
+    const totalStars = ownedRepos.reduce((s, r) => s + (r.stargazers_count ?? 0), 0);
+    const starScore = Math.min(totalStars / 20, 1.0) * 5;
+    if (totalStars > 0) positiveSignalsFromRepos.push(`${totalStars} total stars on own repos`);
+
+    // Penalty for tutorial/fork-heavy repos
+    const tutorialPenalty = repos.filter((r) => isTutorialRepo(r.name, r.description)).length * 2;
+    const forkPenalty = forkRatio > 0.6 ? (forkRatio - 0.6) * 10 : 0;
+
+    repoEnrichmentScore = langDiversity + activityScore + starScore - tutorialPenalty - forkPenalty;
+    if (ownedRepos.length >= 5) positiveSignalsFromRepos.push(`${ownedRepos.length} owned (non-fork) repos`);
+  }
+
+  // --- Stack clarity from bio (0-10 pts) ---
+  const stackTerms = ["fullstack", "full-stack", "backend", "frontend", "devops", "ml engineer", "data engineer"];
+  const stackClarity = stackTerms.some((t) => bioLower.includes(t)) ? 10 : techMatches >= 2 ? 6 : 2;
+
+  // --- Red flag penalty (5 pts each) ---
+  const redFlagPenalty = redFlagCount * 5;
+
+  const raw = repoScore + followerScore + bioScore + repoEnrichmentScore + stackClarity - redFlagPenalty;
+  const qualificationScore = Math.max(0, Math.min(100, Math.round(raw)));
+
+  return {
+    qualificationScore,
+    forkRatio: Math.round(forkRatio * 100) / 100,
+    repoLanguages: Array.from(repoLanguagesSet),
+    positiveSignalsFromRepos,
+  };
+}
+
+// ─── EVIDENCE DENSITY ────────────────────────────────────────────────────────
+
+function computeEvidence(user: GitHubUser, repos: GitHubRepo[]): {
+  evidenceCount: number;
+  confidenceLevel: "low" | "medium" | "high";
+} {
+  let count = 0;
+  if (user.bio && user.bio.length > 20) count++;
+  if (repos.length >= 5) count++;
+  if (user.email || user.blog) count++;
+  if (user.followers > 10) count++;
+  if (repos.some((r) => (r.stargazers_count ?? 0) > 0 && !r.fork)) count++;
+
+  const confidenceLevel: "low" | "medium" | "high" =
+    count >= 4 ? "high" : count >= 3 ? "medium" : "low";
+
+  return { evidenceCount: count, confidenceLevel };
+}
+
+// ─── PRIORITY + LEGACY SCORES ────────────────────────────────────────────────
+
+function computePriorityScore(qualificationScore: number, activationScore: number, contactability: number): number {
+  return Math.round(Math.min(
+    (qualificationScore / 100) * 0.45 + activationScore * 0.30 + contactability * 0.25,
+    1.0
+  ) * 1000) / 1000;
+}
+
+function computeOutreachPriority(alpha: number, sw: number, contact: number): number {
+  return Math.round(Math.min((alpha * 0.45) + (sw * 0.35) + (contact * 0.20), 1.0) * 1000) / 1000;
+}
+
+function computePlacementEnergy(alpha: number, sw: number, contact: number, state: string): number {
+  const stateMultiplier = state === "URGENT" ? 1.0 : state === "SWITCHING" ? 0.85 : state === "OPENING" ? 0.6 : 0.3;
+  return Math.min(Math.round((alpha * 0.4 + sw * 0.4 + contact * 0.2) * stateMultiplier * 100), 100);
+}
+
+// ─── PROFILE SCORING ORCHESTRATOR ────────────────────────────────────────────
+
+function scoreProfile(user: GitHubUser, repos: GitHubRepo[], bucket: string): {
+  alphaScore: number;
+  switchProbability: number;
+  activationScore: number;
+  contactability: number;
+  qualificationScore: number;
+  priorityScore: number;
+  evidenceCount: number;
+  confidenceLevel: "low" | "medium" | "high";
+  redFlagCount: number;
+  redFlags: string[];
+  positiveSignals: string[];
+  forkRatio: number;
+  repoLanguages: string[];
+  state: string;
+  candidateType: string;
+  hookType: string;
+  bestChannel: string;
+  switchReason: string;
+} {
+  const repos_count = user.public_repos ?? 0;
+  const followers = user.followers ?? 0;
+
+  // Legacy alpha score (kept for backward compat display)
+  const repoScoreLegacy = Math.min(Math.log10(Math.max(repos_count, 1)) / Math.log10(50), 1.0);
+  const followerScoreLegacy = followers > 0 ? Math.min(followers / 200, 1.0) : 0.1;
+  const alphaScore = Math.round((repoScoreLegacy * 0.7 + followerScoreLegacy * 0.3) * 100) / 100;
+
+  // Bio scoring
+  const bioResult = scoreBio(user.bio);
+
+  // Red flags
+  const { redFlagCount, redFlags } = computeRedFlags(user, repos);
+
+  // Qualification score
+  const {
+    qualificationScore,
+    forkRatio,
+    repoLanguages,
+    positiveSignalsFromRepos,
+  } = computeQualificationScore(user, repos, redFlagCount);
+
+  // Evidence density
+  const { evidenceCount, confidenceLevel } = computeEvidence(user, repos);
+
+  // Contactability
+  let contactability = 0.25;
+  if (user.email) contactability = 0.85;
+  else if (user.blog) contactability = 0.60;
+  else if (user.twitter_username) contactability = 0.45;
+
+  // Priority score (new ranking metric)
+  const priorityScore = computePriorityScore(qualificationScore, bioResult.activationScore, contactability);
+
+  // Best channel
+  let bestChannel = "GitHub DM";
+  if (user.email) bestChannel = "Email";
+  else if (user.twitter_username) bestChannel = "Twitter/X";
+
+  // Candidate type from bucket
+  const bucketTypeMap: Record<string, string> = {
+    underutilized_freelancers: "Freelance Contractor",
+    active_hunters: "Active Hunter",
+    silent_high_performers: "Dark Talent",
+    dach_senior_fit: "Passive Builder",
+    repo_discovery: "Dark Talent",
+  };
+  const candidateType = bucketTypeMap[bucket] ?? "Passive Builder";
+
+  // Combine positive signals
+  const positiveSignals = [...bioResult.positiveSignals, ...positiveSignalsFromRepos];
+
+  return {
+    alphaScore,
+    switchProbability: bioResult.switchProbability,
+    activationScore: bioResult.activationScore,
+    contactability,
+    qualificationScore,
+    priorityScore,
+    evidenceCount,
+    confidenceLevel,
+    redFlagCount,
+    redFlags,
+    positiveSignals,
+    forkRatio,
+    repoLanguages,
+    state: bioResult.state,
+    candidateType,
+    hookType: bioResult.hookType,
+    bestChannel,
+    switchReason: bioResult.switchReason,
+  };
+}
+
+// ─── GITHUB API HELPERS ───────────────────────────────────────────────────────
+
 async function fetchGitHubUser(login: string): Promise<GitHubUser | null> {
   const res = await fetch(`${GITHUB_API}/users/${login}`, {
     headers: {
@@ -188,6 +480,18 @@ async function fetchGitHubUser(login: string): Promise<GitHubUser | null> {
   });
   if (!res.ok) return null;
   return res.json() as Promise<GitHubUser>;
+}
+
+async function fetchUserRepos(login: string): Promise<GitHubRepo[]> {
+  const res = await fetch(`${GITHUB_API}/users/${login}/repos?sort=updated&per_page=10`, {
+    headers: {
+      Authorization: `Bearer ${GITHUB_TOKEN}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+  });
+  if (!res.ok) return [];
+  return res.json() as Promise<GitHubRepo[]>;
 }
 
 async function searchGitHubUsers(query: string, perPage: number = 10): Promise<{ login: string; avatar_url: string }[]> {
@@ -224,7 +528,8 @@ async function searchGitHubRepos(query: string, perPage: number = 10): Promise<s
   return [...new Set((data.items ?? []).map((r) => r.owner.login))];
 }
 
-// GET /api/github-search/buckets — list available buckets
+// ─── ROUTES ───────────────────────────────────────────────────────────────────
+
 router.get("/buckets", (_req, res) => {
   const buckets = Object.entries(SEARCH_BUCKETS).map(([key, val]) => ({
     key,
@@ -235,7 +540,6 @@ router.get("/buckets", (_req, res) => {
   res.json(buckets);
 });
 
-// POST /api/github-search/run — run a search and return candidates (preview, not saved)
 router.post("/run", async (req, res) => {
   if (!GITHUB_TOKEN) {
     res.status(400).json({ error: "GITHUB_TOKEN not configured" });
@@ -278,11 +582,23 @@ router.post("/run", async (req, res) => {
     }
 
     const results = [];
+    const rejected = [];
+
     for (const login of logins.slice(0, perPage)) {
       const user = await fetchGitHubUser(login);
       if (!user) continue;
 
-      const scores = scoreProfile(user, bucket ?? "dach_senior_fit");
+      // Hard rejection check
+      const rejection = hardRejectCheck(user);
+      if (rejection.rejected) {
+        rejected.push({ username: login, reason: rejection.reason });
+        continue;
+      }
+
+      // Fetch real repos for enrichment
+      const repos = await fetchUserRepos(login);
+
+      const scores = scoreProfile(user, repos, bucket ?? "dach_senior_fit");
       const outreachPriority = computeOutreachPriority(scores.alphaScore, scores.switchProbability, scores.contactability);
       const placementEnergy = computePlacementEnergy(scores.alphaScore, scores.switchProbability, scores.contactability, scores.state);
 
@@ -296,7 +612,7 @@ router.post("/run", async (req, res) => {
         profileUrl: user.html_url,
         avatarUrl: user.avatar_url,
         role: null,
-        stack: [],
+        stack: scores.repoLanguages.length > 0 ? scores.repoLanguages : [],
         bio: user.bio,
         publicRepos: user.public_repos,
         followers: user.followers,
@@ -309,15 +625,21 @@ router.post("/run", async (req, res) => {
       });
     }
 
-    results.sort((a, b) => b.outreachPriority - a.outreachPriority);
-    res.json({ query, results });
+    // Sort by priority score (new) then outreach priority (legacy)
+    results.sort((a, b) => b.priorityScore - a.priorityScore || b.outreachPriority - a.outreachPriority);
+
+    res.json({
+      query,
+      results,
+      rejected,
+      rejectedCount: rejected.length,
+    });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     res.status(500).json({ error: msg });
   }
 });
 
-// POST /api/github-search/import — import a specific GitHub user as candidate
 router.post("/import", async (req, res) => {
   if (!GITHUB_TOKEN) {
     res.status(400).json({ error: "GITHUB_TOKEN not configured" });
@@ -348,9 +670,22 @@ router.post("/import", async (req, res) => {
     return;
   }
 
-  const scores = scoreProfile(user, bucket ?? "dach_senior_fit");
+  // Hard rejection at import time
+  const rejection = hardRejectCheck(user);
+  if (rejection.rejected) {
+    res.status(422).json({ error: `Candidate rejected: ${rejection.reason}`, reason: rejection.reason });
+    return;
+  }
+
+  // Fetch real repos for enrichment
+  const repos = await fetchUserRepos(username);
+
+  const scores = scoreProfile(user, repos, bucket ?? "dach_senior_fit");
   const outreachPriority = computeOutreachPriority(scores.alphaScore, scores.switchProbability, scores.contactability);
   const placementEnergy = computePlacementEnergy(scores.alphaScore, scores.switchProbability, scores.contactability, scores.state);
+
+  // Infer stack from repo languages if not provided
+  const finalStack = (stack && stack.length > 0) ? stack : scores.repoLanguages;
 
   const [created] = await db.insert(candidatesTable).values({
     username: user.login,
@@ -359,7 +694,7 @@ router.post("/import", async (req, res) => {
     profileUrl: user.html_url,
     avatarUrl: user.avatar_url,
     role: role ?? null,
-    stack: stack ?? [],
+    stack: finalStack,
     candidateType: scores.candidateType as typeof candidatesTable.$inferInsert["candidateType"],
     state: scores.state as typeof candidatesTable.$inferInsert["state"],
     alphaScore: scores.alphaScore,
@@ -367,6 +702,16 @@ router.post("/import", async (req, res) => {
     contactability: scores.contactability,
     outreachPriority,
     placementEnergy,
+    qualificationScore: scores.qualificationScore,
+    activationScore: scores.activationScore,
+    priorityScore: scores.priorityScore,
+    evidenceCount: scores.evidenceCount,
+    confidenceLevel: scores.confidenceLevel,
+    redFlagCount: scores.redFlagCount,
+    redFlags: scores.redFlags,
+    positiveSignals: scores.positiveSignals,
+    forkRatio: scores.forkRatio,
+    repoLanguages: scores.repoLanguages,
     hookType: scores.hookType,
     bestChannel: scores.bestChannel,
     switchReason: scores.switchReason,
@@ -378,6 +723,10 @@ router.post("/import", async (req, res) => {
     username: created!.username,
     outreachPriority: created!.outreachPriority,
     placementEnergy: created!.placementEnergy,
+    priorityScore: created!.priorityScore,
+    qualificationScore: created!.qualificationScore,
+    confidenceLevel: created!.confidenceLevel,
+    redFlagCount: created!.redFlagCount,
     state: created!.state,
   });
 });

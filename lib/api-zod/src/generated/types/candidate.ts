@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.2.0
  */
 import type { CandidateCandidateType } from "./candidateCandidateType";
+import type { CandidateConfidenceLevel } from "./candidateConfidenceLevel";
 import type { CandidateState } from "./candidateState";
 
 export interface Candidate {
@@ -36,6 +37,26 @@ export interface Candidate {
   lastOutreach?: Date | null;
   /** Days until window closes */
   windowDecay?: number | null;
+  /** Qualification score 0-100 (can they do the job?) */
+  qualificationScore?: number | null;
+  /** Activation score 0-1 (are they moveable right now?) */
+  activationScore?: number | null;
+  /** Priority score used for feed ranking */
+  priorityScore?: number | null;
+  /** Number of positive signals found (0-5) */
+  evidenceCount?: number | null;
+  /** Confidence in the score */
+  confidenceLevel?: CandidateConfidenceLevel;
+  /** Number of red flags detected */
+  redFlagCount?: number | null;
+  /** List of red flag reasons */
+  redFlags?: string[] | null;
+  /** List of positive signal reasons */
+  positiveSignals?: string[] | null;
+  /** Ratio of forked repos to total repos */
+  forkRatio?: number | null;
+  /** Languages detected from real repos */
+  repoLanguages?: string[] | null;
   createdAt: Date;
   updatedAt: Date;
   lastOutcomeType?: string | null;

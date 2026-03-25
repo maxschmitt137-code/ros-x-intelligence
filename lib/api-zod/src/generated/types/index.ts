@@ -8,6 +8,7 @@
 
 export * from "./candidate";
 export * from "./candidateCandidateType";
+export * from "./candidateConfidenceLevel";
 export * from "./candidateState";
 export * from "./createCandidateInput";
 export * from "./createCandidateInputCandidateType";

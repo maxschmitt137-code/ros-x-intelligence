@@ -1,4 +1,4 @@
-import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles } from "lucide-react";
+import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
 import type { Candidate } from "@workspace/api-client-react";
@@ -62,6 +62,16 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
             <span className="px-2.5 py-1 rounded-md bg-secondary border border-border/50 text-xs font-medium text-primary flex items-center gap-1.5">
               <Crosshair className="w-3 h-3" /> {candidate.candidateType}
             </span>
+            {candidate.evidenceCount != null && candidate.evidenceCount <= 2 && (
+              <span className="px-2.5 py-1 rounded-md bg-slate-800 border border-slate-600 text-xs font-bold text-slate-400 flex items-center gap-1.5 tracking-wide">
+                <ShieldAlert className="w-3 h-3" /> LOW CONFIDENCE
+              </span>
+            )}
+            {candidate.redFlagCount != null && candidate.redFlagCount > 0 && (
+              <span className="px-2.5 py-1 rounded-md bg-warning/10 border border-warning/30 text-xs font-bold text-warning flex items-center gap-1.5">
+                <AlertTriangle className="w-3 h-3" /> {candidate.redFlagCount} FLAG{candidate.redFlagCount > 1 ? "S" : ""}
+              </span>
+            )}
             {candidate.stack?.slice(0, 4).map(tech => (
               <span key={tech} className="px-2 py-1 rounded-md bg-card border border-border/50 text-xs text-muted-foreground">
                 {tech}
@@ -102,17 +112,43 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
           </div>
 
           <div className="grid grid-cols-1 gap-2 w-full max-w-[140px] text-right mt-2">
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-muted-foreground flex items-center gap-1"><BrainCircuit className="w-3 h-3"/> Alpha</span>
-              <span className="font-mono text-white">{(candidate.alphaScore * 100).toFixed(0)}%</span>
-            </div>
+            {candidate.qualificationScore != null ? (
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-muted-foreground flex items-center gap-1"><BrainCircuit className="w-3 h-3"/> Qual</span>
+                <span className="font-mono text-white">{candidate.qualificationScore}</span>
+              </div>
+            ) : (
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-muted-foreground flex items-center gap-1"><BrainCircuit className="w-3 h-3"/> Alpha</span>
+                <span className="font-mono text-white">{(candidate.alphaScore * 100).toFixed(0)}%</span>
+              </div>
+            )}
             <div className="flex justify-between items-center text-xs">
               <span className="text-muted-foreground flex items-center gap-1"><Activity className="w-3 h-3"/> Switch</span>
               <span className="font-mono text-white">{(candidate.switchProbability * 100).toFixed(0)}%</span>
             </div>
+            {candidate.confidenceLevel && (
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-muted-foreground">Conf</span>
+                <span className={clsx("font-mono uppercase text-[10px] font-bold",
+                  candidate.confidenceLevel === "high" ? "text-success" :
+                  candidate.confidenceLevel === "medium" ? "text-warning" : "text-slate-400"
+                )}>{candidate.confidenceLevel}</span>
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {candidate.redFlags && candidate.redFlags.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {candidate.redFlags.map((flag, i) => (
+            <span key={i} className="px-2 py-0.5 rounded text-[10px] bg-warning/5 border border-warning/20 text-warning/80 flex items-center gap-1">
+              <AlertTriangle className="w-2.5 h-2.5 shrink-0" /> {flag}
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="mt-6 pt-4 border-t border-border/30 flex flex-wrap items-center justify-between gap-4">
         <div className="text-xs text-muted-foreground font-mono">

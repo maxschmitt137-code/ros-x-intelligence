@@ -42,6 +42,16 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
     contactability: c.contactability,
     outreachPriority: c.outreachPriority,
     placementEnergy: c.placementEnergy,
+    qualificationScore: c.qualificationScore ?? null,
+    activationScore: c.activationScore ?? null,
+    priorityScore: c.priorityScore ?? null,
+    evidenceCount: c.evidenceCount ?? null,
+    confidenceLevel: c.confidenceLevel ?? null,
+    redFlagCount: c.redFlagCount ?? null,
+    redFlags: c.redFlags ?? null,
+    positiveSignals: c.positiveSignals ?? null,
+    forkRatio: c.forkRatio ?? null,
+    repoLanguages: c.repoLanguages ?? null,
     hookType: c.hookType ?? null,
     bestChannel: c.bestChannel ?? null,
     switchReason: c.switchReason ?? null,
@@ -59,7 +69,8 @@ router.get("/", async (req, res) => {
   const query = ListCandidatesQueryParams.safeParse(req.query);
   const stateFilter = query.success ? query.data.state : undefined;
 
-  let candidates = await db.select().from(candidatesTable).orderBy(desc(candidatesTable.outreachPriority));
+  // Sort by priorityScore (new engine) when available, fallback to outreachPriority
+  let candidates = await db.select().from(candidatesTable).orderBy(desc(candidatesTable.priorityScore), desc(candidatesTable.outreachPriority));
   if (stateFilter) {
     candidates = candidates.filter((c) => c.state === stateFilter);
   }

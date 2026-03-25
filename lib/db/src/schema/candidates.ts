@@ -31,6 +31,12 @@ export const outcomeTypeEnum = pgEnum("outcome_type", [
   "process_too_slow",
 ]);
 
+export const confidenceLevelEnum = pgEnum("confidence_level", [
+  "low",
+  "medium",
+  "high",
+]);
+
 export const candidatesTable = pgTable("candidates", {
   id: serial("id").primaryKey(),
   username: text("username").notNull(),
@@ -42,11 +48,26 @@ export const candidatesTable = pgTable("candidates", {
   stack: text("stack").array().notNull().default([]),
   candidateType: candidateTypeEnum("candidate_type").notNull(),
   state: candidateStateEnum("state").notNull().default("STABLE"),
+
+  // Legacy scores (kept for backward compat)
   alphaScore: real("alpha_score").notNull().default(0),
   switchProbability: real("switch_probability").notNull().default(0),
   contactability: real("contactability").notNull().default(0),
   outreachPriority: real("outreach_priority").notNull().default(0),
   placementEnergy: real("placement_energy").notNull().default(0),
+
+  // Elite scoring engine — new columns (nullable, backward compat)
+  qualificationScore: real("qualification_score"),
+  activationScore: real("activation_score"),
+  priorityScore: real("priority_score"),
+  evidenceCount: integer("evidence_count"),
+  confidenceLevel: confidenceLevelEnum("confidence_level"),
+  redFlagCount: integer("red_flag_count"),
+  redFlags: text("red_flags").array(),
+  positiveSignals: text("positive_signals").array(),
+  forkRatio: real("fork_ratio"),
+  repoLanguages: text("repo_languages").array(),
+
   hookType: text("hook_type"),
   bestChannel: text("best_channel"),
   switchReason: text("switch_reason"),
