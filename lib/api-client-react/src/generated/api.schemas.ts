@@ -149,6 +149,18 @@ export interface Candidate {
   templateScoreDelta?: number | null;
   /** Per-signal reasons for template score adjustments (must-have match/miss, nice-to-have, location) */
   templateScoreReasons?: string[] | null;
+  /** Behavioral phase: Stable | Friction | Curiosity | Exploration | Switching */
+  phase?: string | null;
+  /** Behavioral drift score 0-100 */
+  behavioralDriftScore?: number | null;
+  /** Friction score 0-100 */
+  frictionScore?: number | null;
+  /** Friction label: Low | Medium | High */
+  frictionLabel?: string | null;
+  /** Response probability 0-1 */
+  responseProbability?: number | null;
+  /** Talent cluster IDs */
+  clusterIds?: string[] | null;
   createdAt: string;
   updatedAt: string;
   lastOutcomeType?: string | null;
@@ -455,6 +467,16 @@ export interface TemplatePerformanceRow {
   hookChannelMatrix: HookChannelMatrixEntry[];
 }
 
+export interface HookPerformanceRow {
+  hook: string;
+  phase: string;
+  count: number;
+  replyRate: number;
+  bookingRate: number;
+  placementRate: number;
+  confidence: string;
+}
+
 export interface PipelineStats {
   totalCandidates: number;
   /** Candidates awaiting review in Inbox */
@@ -472,6 +494,14 @@ export interface PipelineStats {
   templatePerformance: TemplatePerformanceRow[];
   /** Auto-generated learning insights based on real outcome data */
   autoInsights: string[];
+  /** Hook performance per phase for learning loop */
+  hookPerformance?: HookPerformanceRow[];
+  /** Best hook type per phase */
+  bestHookPerPhase?: Record<string, string | null>;
+  /** Phase distribution across all candidates */
+  phaseDistribution?: Record<string, number>;
+  /** Feed ranking formula string */
+  feedRankingFormula?: string;
 }
 
 export type ListCandidatesParams = {

@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { autoSeedBuiltInTemplates } from "./routes/role-templates";
+import { backfillBehavioralFields } from "./lib/backfill-behavioral";
 
 const rawPort = process.env["PORT"];
 
@@ -24,4 +25,8 @@ app.listen(port, async (err) => {
 
   logger.info({ port }, "Server listening");
   await autoSeedBuiltInTemplates();
+  const backfillResult = await backfillBehavioralFields();
+  if (backfillResult.updated > 0) {
+    logger.info({ backfillResult }, "Backfilled behavioral fields for existing candidates");
+  }
 });

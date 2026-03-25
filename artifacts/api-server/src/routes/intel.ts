@@ -2,8 +2,15 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { candidatesTable, outcomesTable, roleTemplatesTable, candidateJobMatchesTable, jobsTable, opportunitiesTable, companyTruthTable, reengagementSuggestionsTable } from "@workspace/db/schema";
 import { desc, sql, eq } from "drizzle-orm";
+import { FEED_RANKING_FORMULA } from "../lib/behavioral-engine.js";
+import { backfillBehavioralFields } from "../lib/backfill-behavioral.js";
 
 const router: IRouter = Router();
+
+router.post("/backfill-behavioral", async (_req, res) => {
+  const result = await backfillBehavioralFields();
+  res.json(result);
+});
 
 const BUCKET_LABELS: Record<string, string> = {
   underutilized_freelancers: "Underutilized Freelancers",
@@ -562,6 +569,59 @@ router.get("/stats", async (_req, res) => {
     precision20,
   };
 
+  // ─── Hook Optimization Learning Loop ──────────────────────────────────────
+  // Compute hook performance per phase (using candidate.phase stored on record)
+  const candidateById = new Map(candidates.map(c => [c.id, c]));
+  type HookPhaseKey = string;
+  const hookPhaseMap = new Map<HookPhaseKey, { count: number; replied: number; booked: number; placed: number }>();
+
+  for (const outcome of outcomes) {
+    if (!outcome.hookUsed) continue;
+    const candidate = candidateById.get(outcome.candidateId);
+    const phase = candidate?.phase ?? "Stable";
+    const hook = outcome.hookUsed;
+    const key: HookPhaseKey = `${hook}||${phase}`;
+    const entry = hookPhaseMap.get(key) ?? { count: 0, replied: 0, booked: 0, placed: 0 };
+    entry.count++;
+    if (REPLIED_TYPES.has(outcome.outcomeType)) entry.replied++;
+    if (CALL_BOOKED_TYPES.has(outcome.outcomeType)) entry.booked++;
+    if (PLACED_TYPES.has(outcome.outcomeType)) entry.placed++;
+    hookPhaseMap.set(key, entry);
+  }
+
+  const hookPerformance = Array.from(hookPhaseMap.entries()).map(([key, val]) => {
+    const [hook, phase] = key.split("||");
+    return {
+      hook: hook ?? "unknown",
+      phase: phase ?? "Stable",
+      count: val.count,
+      replyRate: val.count > 0 ? Math.round((val.replied / val.count) * 100) : 0,
+      bookingRate: val.count > 0 ? Math.round((val.booked / val.count) * 100) : 0,
+      placementRate: val.count > 0 ? Math.round((val.placed / val.count) * 100) : 0,
+      confidence: val.count >= 10 ? "high" : val.count >= 3 ? "medium" : "low",
+    };
+  }).sort((a, b) => b.count - a.count);
+
+  // Find best hook per phase (min 2 outcomes)
+  const bestHookPerPhase: Record<string, string | null> = {};
+  for (const entry of hookPerformance) {
+    if (entry.count < 2) continue;
+    const existing = bestHookPerPhase[entry.phase];
+    if (!existing) {
+      bestHookPerPhase[entry.phase] = entry.hook;
+    }
+  }
+
+  // ─── Behavioral Phase Distribution ────────────────────────────────────────
+  const phaseDistribution: Record<string, number> = {};
+  for (const c of candidates) {
+    const phase = c.phase ?? "Stable";
+    phaseDistribution[phase] = (phaseDistribution[phase] ?? 0) + 1;
+  }
+
+  // ─── Feed Ranking Formula ─────────────────────────────────────────────────
+  const feedRankingFormula = FEED_RANKING_FORMULA;
+
   res.json({
     totalCandidates,
     stagedCount,
@@ -589,6 +649,10 @@ router.get("/stats", async (_req, res) => {
       conversionRate: reengagementConversionRate,
     },
     kpiDashboard,
+    hookPerformance,
+    bestHookPerPhase,
+    phaseDistribution,
+    feedRankingFormula,
   });
 });
 

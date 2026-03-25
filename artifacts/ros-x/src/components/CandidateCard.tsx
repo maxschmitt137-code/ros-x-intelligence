@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert, PauseCircle, XCircle, ChevronDown, ChevronUp, GitBranch } from "lucide-react";
+import { User, MapPin, Zap, Activity, BrainCircuit, Crosshair, Sparkles, AlertTriangle, ShieldAlert, PauseCircle, XCircle, ChevronDown, ChevronUp, GitBranch, TrendingUp, Shield, MessageCircle, Brain } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
 import type { Candidate } from "@workspace/api-client-react";
@@ -8,6 +8,7 @@ import { useUpdateCandidateStatus } from "@workspace/api-client-react";
 import { OutreachRecommendation } from "@/components/OutreachRecommendation";
 import { ReasonPicker } from "@/components/ReasonPicker";
 import { CandidateTimeline } from "@/components/CandidateTimeline";
+import { ConnectedTalent } from "@/components/ConnectedTalent";
 import { useQueryClient } from "@tanstack/react-query";
 
 function AxisBar({ label, value, color }: { label: string; value: number; color: string }) {
@@ -50,18 +51,45 @@ type Props = {
   templateName?: string | null;
 };
 
+const PHASE_CONFIG: Record<string, { color: string; glow: string; desc: string }> = {
+  Switching:   { color: "text-success border-success/40 bg-success/15",    glow: "shadow-[0_0_10px_rgba(34,197,94,0.25)]",   desc: "Actively seeking new role" },
+  Exploration: { color: "text-primary border-primary/40 bg-primary/15",    glow: "shadow-[0_0_10px_rgba(0,229,255,0.25)]",  desc: "Exploring opportunities" },
+  Curiosity:   { color: "text-warning border-warning/40 bg-warning/15",    glow: "shadow-[0_0_8px_rgba(245,158,11,0.2)]",   desc: "Becoming open to change" },
+  Friction:    { color: "text-orange-400 border-orange-400/30 bg-orange-900/20", glow: "",                                   desc: "Strong inertia — higher effort required" },
+  Stable:      { color: "text-slate-400 border-slate-600 bg-slate-800/50", glow: "",                                        desc: "No active change signals" },
+};
+
+const FRICTION_CONFIG: Record<string, { color: string }> = {
+  Low:    { color: "text-success" },
+  Medium: { color: "text-warning" },
+  High:   { color: "text-destructive" },
+};
+
 export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, index, templateName }: Props) {
   const [showScoreBreakdown, setShowScoreBreakdown] = useState(false);
   const [reasonPickerAction, setReasonPickerAction] = useState<"parked" | "rejected" | null>(null);
   const queryClient = useQueryClient();
   const { mutate: updateStatus, isPending } = useUpdateCandidateStatus();
 
+  const phase = candidate.phase ?? "Stable";
+  const phaseConfig = PHASE_CONFIG[phase] ?? PHASE_CONFIG.Stable!;
+  const frictionLabel = candidate.frictionLabel ?? "Medium";
+  const frictionConfig = FRICTION_CONFIG[frictionLabel] ?? FRICTION_CONFIG.Medium!;
+  const responseProbability = candidate.responseProbability ?? null;
+  const driftScore = candidate.behavioralDriftScore ?? null;
+
+  const RESPONSE_THRESHOLD = 0.45;
+  const showContactNow = candidate.outreachPriority >= 0.70 && (responseProbability === null || responseProbability >= RESPONSE_THRESHOLD);
+
   let priorityLabel = "PARK 90 DAYS";
   let priorityColor = "text-destructive border-destructive/30 bg-destructive/10 shadow-[0_0_10px_rgba(239,68,68,0.2)]";
   
-  if (candidate.outreachPriority >= 0.70) {
+  if (showContactNow) {
     priorityLabel = "CONTACT NOW";
     priorityColor = "text-success border-success/30 bg-success/10 shadow-[0_0_15px_rgba(34,197,94,0.3)]";
+  } else if (candidate.outreachPriority >= 0.70 && responseProbability !== null && responseProbability < RESPONSE_THRESHOLD) {
+    priorityLabel = "LOW REPLY RISK";
+    priorityColor = "text-warning border-warning/30 bg-warning/10 shadow-[0_0_10px_rgba(245,158,11,0.2)]";
   } else if (candidate.outreachPriority >= 0.55) {
     priorityLabel = "THIS WEEK";
     priorityColor = "text-primary border-primary/30 bg-primary/10 shadow-[0_0_10px_rgba(0,229,255,0.2)]";
@@ -146,6 +174,61 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
                 </span>
               )}
             </div>
+
+            {/* Behavioral Intelligence Row */}
+            {(phase !== "Stable" || driftScore !== null || frictionLabel !== "Medium") && (
+              <div className="flex flex-wrap gap-2 items-center">
+                <span
+                  title={phaseConfig.desc}
+                  className={clsx(
+                    "px-2 py-0.5 rounded-md text-[10px] font-bold border tracking-wide flex items-center gap-1",
+                    phaseConfig.color,
+                    phaseConfig.glow
+                  )}
+                >
+                  <Brain className="w-2.5 h-2.5" />
+                  {phase.toUpperCase()}
+                </span>
+
+                {driftScore !== null && (
+                  <span
+                    title={`Behavioral drift: ${driftScore}/100 — how much this candidate is actively changing`}
+                    className={clsx(
+                      "px-2 py-0.5 rounded-md text-[10px] font-mono border flex items-center gap-1",
+                      driftScore >= 60 ? "text-primary border-primary/30 bg-primary/10" :
+                      driftScore >= 35 ? "text-warning border-warning/30 bg-warning/10" :
+                      "text-slate-400 border-slate-700 bg-slate-800/40"
+                    )}
+                  >
+                    <TrendingUp className="w-2.5 h-2.5" />
+                    DRIFT {driftScore}
+                  </span>
+                )}
+
+                <span
+                  title={`Friction: ${frictionLabel} — estimated difficulty to get this candidate to move`}
+                  className={clsx("text-[10px] font-mono flex items-center gap-1", frictionConfig.color)}
+                >
+                  <Shield className="w-2.5 h-2.5" />
+                  {frictionLabel} FRICTION
+                </span>
+
+                {responseProbability !== null && (
+                  <span
+                    title={`Response probability: ${Math.round(responseProbability * 100)}% — estimated likelihood they reply to outreach`}
+                    className={clsx(
+                      "text-[10px] font-mono flex items-center gap-1",
+                      responseProbability >= 0.6 ? "text-success" :
+                      responseProbability >= 0.35 ? "text-warning" :
+                      "text-destructive"
+                    )}
+                  >
+                    <MessageCircle className="w-2.5 h-2.5" />
+                    {Math.round(responseProbability * 100)}% REPLY
+                  </span>
+                )}
+              </div>
+            )}
 
             {candidate.switchReason && candidate.switchReason !== "No explicit signal" && (
               <div className="p-3 rounded-lg bg-secondary/30 border border-border/30 text-sm text-slate-300 italic border-l-2 border-l-warning/50">
@@ -339,6 +422,13 @@ export function CandidateCard({ candidate, onLogOutcome, onGenerateMessage, inde
         </div>
 
         <CandidateTimeline candidateId={candidate.id} />
+
+        {(candidate.clusterIds?.length ?? 0) > 0 && (
+          <ConnectedTalent
+            candidateId={candidate.id}
+            clusterCount={candidate.clusterIds?.length}
+          />
+        )}
       </div>
 
       {reasonPickerAction && (

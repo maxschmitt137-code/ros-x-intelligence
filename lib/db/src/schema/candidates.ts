@@ -1,4 +1,4 @@
-import { pgTable, serial, text, real, integer, timestamp, pgEnum, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, real, integer, timestamp, pgEnum, jsonb, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -109,6 +109,15 @@ export const candidatesTable = pgTable("candidates", {
   notes: text("notes"),
   lastOutreach: timestamp("last_outreach", { withTimezone: true }),
   windowDecay: real("window_decay"),
+
+  // Behavioral Intelligence Layer
+  phase: text("phase"),           // Stable | Friction | Curiosity | Exploration | Switching
+  behavioralDriftScore: real("behavioral_drift_score"),   // 0–100
+  frictionScore: real("friction_score"),                  // 0–100
+  frictionLabel: text("friction_label"),                  // Low | Medium | High
+  responseProbability: real("response_probability"),      // 0–1
+  clusterIds: text("cluster_ids").array(),               // talent cluster IDs
+
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -192,6 +201,24 @@ export const insertRoleTemplateSchema = createInsertSchema(roleTemplatesTable).o
   updatedAt: true,
   isBuiltIn: true,
 });
+
+export const talentClustersTable = pgTable("talent_clusters", {
+  id: serial("id").primaryKey(),
+  label: text("label").notNull(),
+  sharedTech: text("shared_tech").array().notNull().default([]),
+  memberIds: integer("member_ids").array().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const insertTalentClusterSchema = createInsertSchema(talentClustersTable).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type TalentCluster = typeof talentClustersTable.$inferSelect;
+export type InsertTalentCluster = z.infer<typeof insertTalentClusterSchema>;
 
 export type Candidate = typeof candidatesTable.$inferSelect;
 export type InsertCandidate = z.infer<typeof insertCandidateSchema>;

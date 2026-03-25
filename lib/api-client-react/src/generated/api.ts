@@ -1459,3 +1459,62 @@ export const useDeleteRoleTemplate = <
 > => {
   return useMutation(getDeleteRoleTemplateMutationOptions(options));
 };
+
+// ─── Talent Clusters ──────────────────────────────────────────────────────────
+
+export interface ConnectedTalentResponse {
+  clusters: Array<{
+    id: number;
+    label: string;
+    sharedTech: string[];
+    memberCount: number;
+    relationship: string;
+  }>;
+  connectedCandidates: Array<{
+    id: number;
+    username: string;
+    fullName?: string | null;
+    role?: string | null;
+    avatarUrl?: string | null;
+    stack: string[];
+    candidateType: string;
+    phase?: string | null;
+    relationship: string;
+  }>;
+}
+
+export const getConnectedTalentUrl = (candidateId: number) =>
+  `/api/clusters/candidate/${candidateId}`;
+
+export const getConnectedTalent = async (
+  candidateId: number,
+  options?: RequestInit,
+): Promise<ConnectedTalentResponse> => {
+  return customFetch<ConnectedTalentResponse>(getConnectedTalentUrl(candidateId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getConnectedTalentQueryKey = (candidateId: number) =>
+  [`/api/clusters/candidate/${candidateId}`] as const;
+
+export const getConnectedTalentQueryOptions = (candidateId: number, options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getConnectedTalent>>, ErrorType<unknown>>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getConnectedTalentQueryKey(candidateId);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getConnectedTalent>>> = ({ signal }) =>
+    getConnectedTalent(candidateId, { signal, ...requestOptions });
+  return { queryKey, queryFn, enabled: !!candidateId, ...queryOptions };
+};
+
+export function useGetConnectedTalent(candidateId: number, options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getConnectedTalent>>, ErrorType<unknown>>;
+  request?: SecondParameter<typeof customFetch>;
+}) {
+  const queryOptions = getConnectedTalentQueryOptions(candidateId, options);
+  const query = useQuery(queryOptions);
+  return { ...query, queryKey: queryOptions.queryKey };
+}

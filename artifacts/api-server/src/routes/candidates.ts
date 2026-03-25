@@ -13,6 +13,14 @@ import {
   ListCandidatesQueryParams,
 } from "@workspace/api-zod";
 import { eq, desc, sql } from "drizzle-orm";
+import {
+  predictPhase,
+  computeDriftScore,
+  computeFrictionScore,
+  computeResponseProbability,
+  computeBehavioralRankScore,
+  FEED_RANKING_FORMULA,
+} from "../lib/behavioral-engine.js";
 
 const VALID_FEED_STATUSES = ["staged", "active", "parked", "rejected"] as const;
 type FeedStatusValue = typeof VALID_FEED_STATUSES[number];
@@ -147,11 +155,48 @@ function candidateToResponse(c: typeof candidatesTable.$inferSelect, lastOutcome
     notes: c.notes ?? null,
     lastOutreach: c.lastOutreach ? c.lastOutreach.toISOString() : null,
     windowDecay: c.windowDecay ?? null,
+    phase: c.phase ?? null,
+    behavioralDriftScore: c.behavioralDriftScore ?? null,
+    frictionScore: c.frictionScore ?? null,
+    frictionLabel: c.frictionLabel ?? null,
+    responseProbability: c.responseProbability ?? null,
+    clusterIds: c.clusterIds ?? null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
     lastOutcomeType: lastOutcomeType ?? null,
     outcomesCount: outcomesCount ?? 0,
   };
+}
+
+function computeBehavioralFields(
+  candidate: typeof candidatesTable.$inferInsert & { createdAt?: Date; updatedAt?: Date },
+  outcomes: Array<{ outcomeType: string; createdAt: Date; hookUsed?: string | null; channel?: string | null }>
+) {
+  const signals = {
+    candidateType: candidate.candidateType as string,
+    state: candidate.state as string,
+    switchProbability: candidate.switchProbability ?? 0,
+    alphaScore: candidate.alphaScore ?? 0,
+    contactability: candidate.contactability ?? 0,
+    role: candidate.role ?? null,
+    stack: candidate.stack ?? [],
+    switchReason: candidate.switchReason ?? null,
+    repoLanguages: (candidate.repoLanguages as string[] | null | undefined) ?? null,
+    positiveSignals: (candidate.positiveSignals as string[] | null | undefined) ?? null,
+    redFlagCount: (candidate.redFlagCount as number | null | undefined) ?? null,
+    location: candidate.location ?? null,
+    qualificationScore: (candidate.qualificationScore as number | null | undefined) ?? null,
+    evidenceCount: (candidate.evidenceCount as number | null | undefined) ?? null,
+    createdAt: candidate.createdAt ?? new Date(),
+    updatedAt: candidate.updatedAt ?? new Date(),
+  };
+
+  const phase = predictPhase(signals);
+  const behavioralDriftScore = computeDriftScore(signals);
+  const { score: frictionScore, label: frictionLabel } = computeFrictionScore(signals);
+  const responseProbability = computeResponseProbability(signals, phase, outcomes);
+
+  return { phase, behavioralDriftScore, frictionScore, frictionLabel, responseProbability };
 }
 
 router.get("/", async (req, res) => {
@@ -188,10 +233,32 @@ router.get("/", async (req, res) => {
     outcomeByCandidateId.set(o.candidateId, arr);
   }
 
-  res.json(candidates.map((c) => {
+  const candidateResponses = candidates.map((c) => {
     const outcomes = outcomeByCandidateId.get(c.id) ?? [];
     return candidateToResponse(c, outcomes[0]?.outcomeType ?? null, outcomes.length);
-  }));
+  });
+
+  candidateResponses.sort((a, b) => {
+    const phaseOrder: Record<string, number> = {
+      Switching: 5, Exploration: 4, Curiosity: 3, Friction: 2, Stable: 1,
+    };
+    const aPhase = phaseOrder[a.phase ?? "Stable"] ?? 1;
+    const bPhase = phaseOrder[b.phase ?? "Stable"] ?? 1;
+    const aDrift = a.behavioralDriftScore ?? 0;
+    const bDrift = b.behavioralDriftScore ?? 0;
+    const aFrictionInv = 1 - ((a.frictionScore ?? 50) / 100);
+    const bFrictionInv = 1 - ((b.frictionScore ?? 50) / 100);
+    const aResp = a.responseProbability ?? 0.3;
+    const bResp = b.responseProbability ?? 0.3;
+    const aBase = (a.priorityScore ?? 0) * 100 || a.outreachPriority * 100;
+    const bBase = (b.priorityScore ?? 0) * 100 || b.outreachPriority * 100;
+
+    const aScore = aBase * 0.5 + (aPhase * 7 + aDrift * 0.2 + aFrictionInv * 20 + aResp * 25) * 0.5;
+    const bScore = bBase * 0.5 + (bPhase * 7 + bDrift * 0.2 + bFrictionInv * 20 + bResp * 25) * 0.5;
+    return bScore - aScore;
+  });
+
+  res.json(candidateResponses);
 });
 
 router.post("/", async (req, res) => {
@@ -203,6 +270,8 @@ router.post("/", async (req, res) => {
   const data = parsed.data;
   const outreachPriority = computeOutreachPriority(data.alphaScore, data.switchProbability, data.contactability);
   const placementEnergy = computePlacementEnergy(data.alphaScore, data.switchProbability, data.contactability, data.state);
+
+  const behavioralFields = computeBehavioralFields({ ...data, outreachPriority, placementEnergy }, []);
 
   const [created] = await db.insert(candidatesTable).values({
     username: data.username,
@@ -223,6 +292,11 @@ router.post("/", async (req, res) => {
     bestChannel: data.bestChannel ?? null,
     switchReason: data.switchReason ?? null,
     notes: data.notes ?? null,
+    phase: behavioralFields.phase,
+    behavioralDriftScore: behavioralFields.behavioralDriftScore,
+    frictionScore: behavioralFields.frictionScore,
+    frictionLabel: behavioralFields.frictionLabel,
+    responseProbability: behavioralFields.responseProbability,
   }).returning();
 
   await logEvent(created!.id, "imported", {
@@ -290,6 +364,15 @@ router.patch("/:id", async (req, res) => {
   updates.outreachPriority = computeOutreachPriority(alpha, sw, contact);
   updates.placementEnergy = computePlacementEnergy(alpha, sw, contact, state);
 
+  const mergedForBehavior = { ...existing, ...updates };
+  const existingOutcomes = await db.select().from(outcomesTable).where(eq(outcomesTable.candidateId, id)).orderBy(desc(outcomesTable.createdAt));
+  const behavioralFields = computeBehavioralFields(mergedForBehavior as typeof candidatesTable.$inferInsert & { createdAt?: Date; updatedAt?: Date }, existingOutcomes);
+  updates.phase = behavioralFields.phase;
+  updates.behavioralDriftScore = behavioralFields.behavioralDriftScore;
+  updates.frictionScore = behavioralFields.frictionScore;
+  updates.frictionLabel = behavioralFields.frictionLabel;
+  updates.responseProbability = behavioralFields.responseProbability;
+
   const [updated] = await db.update(candidatesTable).set(updates).where(eq(candidatesTable.id, id)).returning();
 
   if (data.state !== undefined && data.state !== existing.state) {
@@ -303,8 +386,7 @@ router.patch("/:id", async (req, res) => {
     await logEvent(id, "note_updated");
   }
 
-  const outcomes = await db.select().from(outcomesTable).where(eq(outcomesTable.candidateId, id)).orderBy(desc(outcomesTable.createdAt));
-  res.json(candidateToResponse(updated!, outcomes[0]?.outcomeType ?? null, outcomes.length));
+  res.json(candidateToResponse(updated!, existingOutcomes[0]?.outcomeType ?? null, existingOutcomes.length));
 });
 
 router.patch("/:id/status", async (req, res) => {

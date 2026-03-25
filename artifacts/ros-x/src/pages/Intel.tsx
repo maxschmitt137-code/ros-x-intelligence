@@ -4,11 +4,13 @@ import {
   type BucketScoreboardRow,
   type QueryScoreboardRow,
   type TemplatePerformanceRow,
+  type HookPerformanceRow,
 } from "@workspace/api-client-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import {
   Users, PhoneCall, ThermometerSun, Briefcase, Activity, AlertTriangle,
-  BarChart3, Lightbulb, Target, Zap, ParkingSquare, Trophy, Building2, RotateCcw, TrendingUp, TrendingDown, Minus,
+  BarChart3, Lightbulb, Target, Zap, ParkingSquare, Trophy, Building2, RotateCcw,
+  TrendingUp, TrendingDown, Minus, Brain, Shield, MessageCircle, Code2, Sigma,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { clsx } from "clsx";
@@ -803,6 +805,102 @@ export default function Intel() {
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Behavioral Intelligence Section */}
+        {stats && (stats.phaseDistribution || stats.feedRankingFormula || (stats.hookPerformance && stats.hookPerformance.length > 0)) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+            {/* Phase Distribution */}
+            {stats.phaseDistribution && Object.keys(stats.phaseDistribution).length > 0 && (
+              <div className="glass-panel p-6 rounded-2xl animate-slide-up border border-primary/10" style={{ animationDelay: "0.26s" }}>
+                <div className="flex items-center gap-2 mb-5">
+                  <Brain className="w-5 h-5 text-primary" />
+                  <h3 className="text-lg font-display font-semibold text-white">Phase Distribution</h3>
+                  <span className="text-xs text-muted-foreground">— pre-conversion arc</span>
+                </div>
+                <div className="space-y-2">
+                  {(["Switching", "Exploration", "Curiosity", "Friction", "Stable"] as const).map((phase) => {
+                    const count = stats.phaseDistribution![phase] ?? 0;
+                    const total = Object.values(stats.phaseDistribution!).reduce((a, b) => a + b, 0);
+                    const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+                    const phaseColor: Record<string, string> = {
+                      Switching: "bg-success", Exploration: "bg-primary", Curiosity: "bg-warning",
+                      Friction: "bg-orange-400", Stable: "bg-slate-500",
+                    };
+                    return (
+                      <div key={phase} className="flex items-center gap-3">
+                        <div className="w-20 text-xs text-muted-foreground text-right shrink-0">{phase}</div>
+                        <div className="flex-1 h-2 rounded-full bg-secondary">
+                          <div className={clsx("h-2 rounded-full transition-all", phaseColor[phase])} style={{ width: `${pct}%` }} />
+                        </div>
+                        <div className="w-14 text-right text-xs font-mono text-white">{count} <span className="text-muted-foreground">({pct}%)</span></div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {stats.feedRankingFormula && (
+                  <div className="mt-4 pt-4 border-t border-border/20">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Sigma className="w-3.5 h-3.5 text-muted-foreground" />
+                      <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Feed Ranking Formula</span>
+                    </div>
+                    <code className="text-[10px] font-mono text-primary/80 break-all">
+                      {stats.feedRankingFormula}
+                    </code>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Hook Performance per Phase */}
+            {stats.hookPerformance && stats.hookPerformance.length > 0 && (
+              <div className="glass-panel p-6 rounded-2xl animate-slide-up" style={{ animationDelay: "0.28s" }}>
+                <div className="flex items-center gap-2 mb-5">
+                  <TrendingUp className="w-5 h-5 text-warning" />
+                  <h3 className="text-lg font-display font-semibold text-white">Hook Performance</h3>
+                  <span className="text-xs text-muted-foreground">— by phase</span>
+                </div>
+
+                {stats.bestHookPerPhase && Object.keys(stats.bestHookPerPhase).length > 0 && (
+                  <div className="mb-4 flex flex-wrap gap-2">
+                    {Object.entries(stats.bestHookPerPhase).map(([phase, hook]) =>
+                      hook ? (
+                        <div key={phase} className="px-2 py-1 rounded-lg bg-card/50 border border-border/30 text-xs">
+                          <span className="text-muted-foreground">{phase}: </span>
+                          <span className="text-white font-medium">{hook}</span>
+                        </div>
+                      ) : null
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-2 overflow-y-auto max-h-52">
+                  {stats.hookPerformance.slice(0, 8).map((row: HookPerformanceRow, i: number) => (
+                    <div key={i} className="flex items-center gap-2 p-2 rounded-lg bg-card/30 border border-border/20 text-xs">
+                      <div className="flex-1 min-w-0">
+                        <span className="font-medium text-white truncate">{row.hook}</span>
+                        <span className="text-muted-foreground ml-1 text-[10px]">/ {row.phase}</span>
+                      </div>
+                      <div className="flex gap-3 shrink-0 font-mono">
+                        <span title="Reply rate" className="text-primary">{row.replyRate}%<span className="text-muted-foreground text-[9px] ml-0.5">reply</span></span>
+                        <span title="Booking rate" className={clsx(row.bookingRate >= 30 ? "text-success" : "text-muted-foreground")}>{row.bookingRate}%<span className="text-muted-foreground text-[9px] ml-0.5">book</span></span>
+                        <span className={clsx("text-[10px]", row.confidence === "high" ? "text-success" : row.confidence === "medium" ? "text-warning" : "text-slate-500")}>{row.count}×</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {stats.hookPerformance.length === 0 && (
+                  <p className="text-xs text-muted-foreground text-center py-4">
+                    Log outcomes with hook tags to see performance data here.
+                  </p>
+                )}
+              </div>
+            )}
+
           </div>
         )}
 

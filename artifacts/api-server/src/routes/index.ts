@@ -8,6 +8,7 @@ import outreachRouter from "./outreach";
 import roleTemplatesRouter from "./role-templates";
 import jobsRouter from "./jobs";
 import opportunitiesRouter from "./opportunities";
+import clustersRouter from "./clusters";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use("/outreach", outreachRouter);
 router.use("/role-templates", roleTemplatesRouter);
 router.use("/jobs", jobsRouter);
 router.use(opportunitiesRouter);
+router.use("/clusters", clustersRouter);
 
 export default router;
